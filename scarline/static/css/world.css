@@ -666,3 +666,123 @@ kbd { font-family: var(--font-math); font-size: .78rem; padding: 1px 6px; border
   .hero-art2 .formula-float { display: none; }
   .cert-preview { padding: 0 4% 6%; }
 }
+
+/* ==========================================================================
+   RMT — Input · Elaborasi · Output, makna, contoh setengah jadi, refleksi
+   ========================================================================== */
+.rmt-card { position: relative; background: var(--white); border: 2px solid var(--navy); border-radius: 16px; padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 18px; }
+.rmt-card h3 { margin: 6px 0 6px; }
+.rmt-tag { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-math); font-size: .74rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; border: 2px solid var(--navy); background: var(--yellow); color: #25334A; }
+.rmt-tag.tag-input { background: #CFE3DE; } .rmt-tag.tag-elab { background: #F3D9B8; } .rmt-tag.tag-out { background: #D9E6CC; }
+.rmt-meaning textarea, .rmt-plan textarea, .rmt-reflect textarea { width: 100%; font: inherit; font-size: 1rem; padding: 10px 12px; border: 2px solid var(--navy); border-radius: 12px; background: var(--white); color: var(--navy); resize: vertical; margin: 6px 0 8px; }
+.rmt-points { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; font-weight: 600; }
+.rmt-example { display: grid; gap: 14px; margin-bottom: 22px; }
+.rmt-phase { border-left: 4px solid var(--brown); padding: 2px 0 2px 14px; display: grid; gap: 8px; }
+.rmt-phase[data-phase="input"] { border-color: var(--teal); } .rmt-phase[data-phase="elaborasi"] { border-color: var(--orange); } .rmt-phase[data-phase="output"] { border-color: var(--green); }
+.rmt-phase.locked { opacity: .75; }
+.rmt-input { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-soft); border: 1.5px dashed var(--brown); }
+.rmt-input dt { font-weight: 800; }
+.rmt-input dd { margin: 0; }
+.rmt-input ul, .rmt-input ol { margin: 0; padding-left: 18px; }
+.rmt-prompt { margin: 0; font-weight: 800; color: var(--orange-dark); display: flex; gap: 6px; align-items: flex-start; }
+.rmt-plan { display: grid; gap: 12px; }
+.rmt-plan fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.rmt-example, .rmt-phase, .rmt-plan, .chip-pick, .chip-pick label, .order-pick { min-width: 0; }
+.chip-pick span, .order-item { overflow-wrap: anywhere; }
+.rmt-plan legend { font-weight: 700; margin-bottom: 6px; padding: 0; }
+.chip-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-pick.col { display: grid; grid-template-columns: minmax(0, 1fr); }
+.chip-pick label { position: relative; cursor: pointer; }
+.chip-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.chip-pick span { display: flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 2px solid var(--navy); border-radius: 12px; background: var(--white); font-weight: 700; font-size: .95rem; transition: background .15s, transform .1s; }
+.chip-pick input:checked + span { background: var(--navy); color: var(--cream); }
+.chip-pick input:focus-visible + span { outline: 3px solid var(--teal); outline-offset: 2px; }
+.chip-pick label:active span { transform: scale(.98); }
+.order-pick { display: grid; gap: 8px; }
+.order-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; font-weight: 700; color: var(--navy); background: var(--white); border: 2px dashed var(--brown); border-radius: 12px; cursor: pointer; }
+.order-item.picked { border-style: solid; border-color: var(--navy); background: var(--surface-soft); }
+.order-no { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--navy); font-family: var(--font-math); font-size: .85rem; background: var(--white); }
+.order-item.picked .order-no { background: var(--orange); color: #fff; }
+.rmt-fb { margin: 0; font-size: .9rem; font-weight: 700; min-height: 0; }
+.rmt-fb.ok { color: var(--green); } .rmt-fb.bad { color: var(--red); }
+.rmt-diag { display: grid; gap: 4px; }
+.rmt-diag p { margin: 0; }
+.phase-chip { display: inline-block; font-family: var(--font-math); font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1.5px solid var(--navy); color: #25334A; }
+.phase-chip.ph-input { background: #CFE3DE; } .phase-chip.ph-elaborasi { background: #F3D9B8; } .phase-chip.ph-output { background: #D9E6CC; }
+.rmt-model { padding: 12px 14px; border-radius: 12px; background: var(--ok-soft); border: 2px solid var(--green); }
+.rmt-model p { margin: 0 0 8px; }
+.rmt-validate { padding: 12px 14px; border-radius: 12px; background: var(--ok-soft); border: 2px solid var(--green); }
+.rmt-validate ul { margin: 6px 0 0; padding-left: 20px; }
+table.data.mini { font-size: .9rem; margin-top: 10px; }
+table.data.mini th, table.data.mini td { padding: 6px 10px; text-align: center; }
+.faded-lines { display: grid; gap: 10px; padding-left: 22px; margin: 10px 0 12px; font-family: var(--font-math); font-weight: 700; }
+.faded-lines li { line-height: 2.2; }
+.faded-lines .blank { width: 74px; min-height: 40px; margin: 0 4px; border-style: dashed; }
+.faded-lines .blank.ok { border-color: var(--green); border-style: solid; background: var(--ok-soft); }
+.faded-lines .blank.bad { border-color: var(--red); border-style: solid; background: var(--bad-soft); }
+.faded-fb { display: block; font-family: var(--font-body); font-size: .85rem; line-height: 1.4; }
+.faded-fb.ok { display: inline; color: var(--green); } .faded-fb.bad { color: var(--red); }
+.rmt-conclusion { margin: 10px 0 0; font-weight: 800; color: var(--green); }
+.rmt-reflect .field label { font-weight: 800; }
+@media (max-width: 640px) {
+  .rmt-input { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .rmt-input dd { margin-bottom: 6px; }
+  .rmt-phase { padding-left: 10px; }
+  .chip-pick span { width: 100%; }
+  .chip-pick label { flex: 1 1 100%; }
+  .rmt-card { padding: 14px; }
+}
+@media (max-width: 640px) { main.page { padding-bottom: 104px; } }
+
+/* ---- Fase A–E halaman misi ---- */
+.phase-app { margin-top: 18px; }
+.phase-stepper { position: sticky; top: 64px; z-index: 20; background: var(--cream); padding: 10px 0 12px; margin-bottom: 10px; }
+.phase-stepper ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; position: relative; }
+.phase-bar { position: relative; height: 6px; border-radius: 4px; background: var(--paper); margin: 0 10% 10px; overflow: hidden; border: 1.5px solid var(--navy); }
+.phase-bar span { position: absolute; inset: 0 auto 0 0; background: var(--orange); transition: width .35s ease; }
+.phase-dot { width: 100%; min-height: 52px; display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border: 2px solid var(--navy); border-radius: 14px; background: var(--white); color: var(--navy); font: inherit; cursor: pointer; transition: transform .15s, background .15s; }
+.phase-dot b { font-family: var(--font-head); font-size: 1.15rem; line-height: 1; }
+.phase-dot span { font-size: .72rem; font-weight: 800; }
+.phase-dot.done { background: var(--ok-soft); border-color: var(--green); }
+.phase-dot.current { background: var(--navy); color: var(--cream); box-shadow: var(--shadow-sm); transform: translateY(-2px); }
+.phase-dot.locked { opacity: .45; cursor: not-allowed; border-style: dashed; }
+.phase-screen { animation: none; }
+.phase-screen.phase-enter { animation: phaseIn .35s ease; }
+@keyframes phaseIn { from { opacity: 0; transform: translateX(18px); } }
+.phase-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+.phase-head h2 { margin: 0; }
+.phase-head p { margin: 2px 0 0; }
+.phase-letter { flex: none; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 14px; background: var(--orange); color: #fff; border: 2.5px solid var(--navy); font-family: var(--font-head); font-weight: 900; font-size: 1.6rem; box-shadow: var(--shadow-sm); }
+.phase-nav { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin-top: 24px; padding: 12px; border: 2px solid var(--navy); border-radius: 16px; background: var(--white); box-shadow: var(--shadow-sm); }
+.phase-nav .btn { min-height: 48px; }
+.phase-nav .btn.is-disabled { opacity: .6; }
+.phase-gate { margin: 0; text-align: center; font-weight: 700; color: var(--orange-dark); }
+.phase-gate.ok { color: var(--green); }
+.phase-gate.shake { animation: shake .45s; }
+.flash-in { animation: pop .4s ease; }
+.repr-steps { list-style: none; padding: 0; margin: 10px 0 12px; display: grid; gap: 12px; }
+.repr-step { padding: 10px 12px; border-left: 4px solid var(--teal); background: var(--surface-soft); border-radius: 0 12px 12px 0; }
+.repr-step p { margin: 6px 0 0; }
+.repr-plane { max-width: 340px; margin-top: 8px; }
+.rmt-try { display: grid; gap: 8px; padding: 10px 12px; border: 2px dashed var(--brown); border-radius: 12px; margin-bottom: 10px; }
+.rmt-try p { margin: 0; }
+@media (max-width: 640px) {
+  .phase-stepper { top: 56px; padding: 8px 0; }
+  .phase-dot { min-height: 46px; padding: 4px 2px; }
+  .phase-dot span { font-size: .62rem; }
+  .phase-letter { width: 44px; height: 44px; font-size: 1.3rem; }
+  .phase-nav { position: sticky; bottom: 8px; z-index: 15; grid-template-columns: 1fr 1fr; }
+  .phase-nav .phase-gate { grid-column: 1 / -1; grid-row: 1; }
+  .phase-nav .btn { width: 100%; }
+}
+
+/* ---- kotak alasan di permainan (anti-tebakan) ---- */
+.reason-box { margin: 10px 0; padding: 10px 12px; border: 2px dashed var(--orange); border-radius: 14px; background: var(--surface-soft); }
+.reason-fields { display: flex; flex-wrap: wrap; gap: 10px; }
+.reason-field { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-family: var(--font-math); }
+.reason-field .num-input { width: 92px; min-height: 44px; }
+.reason-field .num-input.ok { border-color: var(--green); background: var(--ok-soft); }
+.reason-field .num-input.bad { border-color: var(--red); background: var(--bad-soft); }
+.reason-fb { margin: 6px 0 0; }
+.tutor-phase { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 0 8px; }
+.tutor-phase .mode-chip { font-size: .78rem; }

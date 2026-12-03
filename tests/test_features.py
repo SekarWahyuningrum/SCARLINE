@@ -189,7 +189,11 @@ def test_real_life_money_answers_and_badge(logged):
 
 def test_tutor_basic_mode(logged):
     r = api(logged, "/api/tutor", {"message": "persamaan garis melalui (1, 2) dan (3, 6)"}).get_json()
-    assert r["engine"] == "basic" and "y = 2x" in r["reply"]
+    # tutor sebagai mediator: tidak langsung memberi jawaban akhir, tetapi Input + pertanyaan pemantik
+    assert r["engine"] == "basic" and "Ditanya" in r["reply"] and "y = 2x" not in r["reply"]
+    assert r["practice"]["answer"] == "y = 2x"
+    k = api(logged, "/api/tutor", {"message": "melalui (1, 2) dan (3, 6), jawabanku y = 2x + 1", "mode": "koreksi"}).get_json()
+    assert "Output" in k["reply"]
     assert api(logged, "/api/tutor", {"message": ""}).status_code == 400
     assert api(logged, "/api/tutor", {"message": "x" * 2000}).status_code == 400
     lat = api(logged, "/api/tutor", {"message": "latihan", "mode": "latihan"}).get_json()
@@ -212,16 +216,14 @@ def test_tutor_requires_login(client):
 
 
 def test_tutor_ai_failure_falls_back(logged, app, monkeypatch):
-    import anthropic
-
     from scarline import tutor
 
-    app.config["ANTHROPIC_API_KEY"] = "sk-test"
+    app.config["GEMINI_API_KEY"] = "test-key"
 
     def boom(*a, **k):
-        raise anthropic.APIConnectionError(request=__import__("httpx2").Request("POST", "https://example.invalid"))
+        raise tutor.TutorAIError("HTTP 503")
 
-    monkeypatch.setattr(tutor, "ask_claude", boom)
+    monkeypatch.setattr(tutor, "ask_gemini", boom)
     r = api(logged, "/api/tutor", {"message": "apa itu gradien?"}).get_json()
     assert r["engine"] == "basic" and r["notice"] and "Gradien" in r["reply"]
 
@@ -243,9 +245,9 @@ def test_line_detective_wrong_reveals_suspect(logged):
     from tests.test_app import solve_round
 
     data = api(logged, "/api/runs", {"kind": "game", "ref": "line-detective", "difficulty": "easy"}).get_json()
-    right = solve_round("line-detective", data["run_id"], 0, logged)
-    wrong = (right + 1) % len(data["items"][0]["lines"])
-    res = api(logged, f"/api/runs/{data['run_id']}/answer", {"index": 0, "answer": wrong}).get_json()
+    sol = solve_round("line-detective", data["run_id"], 0, logged)
+    wrong = (sol["answer"] + 1) % len(data["items"][0]["lines"])
+    res = api(logged, f"/api/runs/{data['run_id']}/answer", {"index": 0, "answer": {"answer": wrong, "reason": sol["reason"]}}).get_json()
     assert not res["correct"] and res["reveal"]["index"] == wrong and res["tries_left"] == 1
 
 
@@ -281,4 +283,7 @@ def test_without_migration_v2_features_degrade(app, db):
     # fitur lama tetap jalan dan kesalahan tidak membuat error
     res = play_quiz(c, "lesson", "coordinate-city", key_for)
     assert res["passed"]
+    from tests.test_app import REFLECTION
+
+    assert api(c, "/api/rmt/reflection", {"lesson": "coordinate-city", **REFLECTION}).status_code == 200
     assert api(c, "/api/lessons/coordinate-city/complete").get_json()["ok"]

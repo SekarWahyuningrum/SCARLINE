@@ -59,11 +59,25 @@
       });
       modes.appendChild(b);
     });
+    var phase = '';
+    var PHASES = [{ key: 'input', label: 'Memahami soal (Input)' }, { key: 'elaborasi', label: 'Memilih strategi (Elaborasi)' }, { key: 'output', label: 'Menghitung & memeriksa (Output)' }];
+    var phaseRow = el('div', { class: 'tutor-phase', role: 'radiogroup', 'aria-label': 'Aku kesulitan di' }, [el('span', { class: 'small', text: 'Aku kesulitan di:' })]);
+    PHASES.forEach(function (p) {
+      var b = el('button', { type: 'button', role: 'radio', 'aria-checked': 'false', class: 'mode-chip phase-chip-btn', text: p.label });
+      b.addEventListener('click', function () {
+        var on = phase !== p.key;
+        phase = on ? p.key : '';
+        phaseRow.querySelectorAll('button').forEach(function (o) { o.classList.remove('on'); o.setAttribute('aria-checked', 'false'); });
+        if (on) { b.classList.add('on'); b.setAttribute('aria-checked', 'true'); }
+        input.focus();
+      });
+      phaseRow.appendChild(b);
+    });
     var form = el('form', { class: 'tutor-form' });
     var input = el('textarea', { rows: '2', maxlength: '1500', placeholder: 'Tulis pertanyaan atau jawabanmu… (Enter untuk kirim)', 'aria-label': 'Pertanyaan untuk SCAR' });
     var sendBtn = el('button', { class: 'btn btn-primary', type: 'submit', 'aria-label': 'Kirim', html: '➤' });
     form.appendChild(input); form.appendChild(sendBtn);
-    host.appendChild(head); host.appendChild(log); host.appendChild(modes); host.appendChild(form);
+    host.appendChild(head); host.appendChild(log); host.appendChild(modes); host.appendChild(phaseRow); host.appendChild(form);
 
     function bubble(role, text, extra) {
       var row = el('div', { class: 'msg ' + role });
@@ -104,7 +118,7 @@
       input.value = '';
       var wait = el('div', { class: 'msg assistant typing-dots' }, [SC.scarSvg('think', 34), el('div', { class: 'msg-b', html: '<span></span><span></span><span></span>' })]);
       log.appendChild(wait); log.scrollTop = log.scrollHeight;
-      SC.api('/api/tutor', { message: text, mode: mode, context: context, history: history.map(function (m) { return { role: m.role, content: m.content }; }) }).then(function (r) {
+      SC.api('/api/tutor', { message: text, mode: mode, context: context, phase: phase, history: history.map(function (m) { return { role: m.role, content: m.content }; }) }).then(function (r) {
         wait.remove(); busy = false;
         if (!r.ok) { bubble('assistant', r.data.error || 'Maaf, SCAR sedang tidak bisa menjawab. Coba lagi sebentar lagi, ya!'); return; }
         history.push({ role: 'user', content: text });

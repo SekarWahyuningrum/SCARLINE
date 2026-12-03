@@ -117,6 +117,11 @@ LESSON_QUIZZES = {
             "id": "M5-3", "type": "mc", "topic": "menentukan",
             "prompt": "Persamaan garis yang melalui titik pusat dengan gradien −4 adalah ...",
             "options": ["y = −4x", "y = x − 4", "y = −4", "y = 4x"], "answer": 0,
+            "option_phase": {
+                1: ("elaborasi", "Gradien −4 ditempatkan sebagai konstanta c; strategi y = mx belum dipakai."),
+                2: ("elaborasi", "y = −4 adalah garis mendatar (m = 0), bukan garis bergradien −4."),
+                3: ("input", "Tanda gradien −4 terbaca sebagai +4."),
+            },
             "hint": "Garis melalui titik pusat berbentuk y = mx.",
             "explain": "Melalui O(0, 0) berarti c = 0, sehingga y = −4x.",
         },

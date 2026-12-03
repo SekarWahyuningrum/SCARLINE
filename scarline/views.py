@@ -113,8 +113,52 @@ def mission(slug):
         "pages/mission.html", **ctx, lesson=lesson, bookmarked=slug in (ctx["prefs"].get("bookmarks") or []),
         favorite=slug in (ctx["prefs"].get("favorites") or []), completed=slug in completed, quiz_best=best,
         quiz_passed=best >= LESSON_PASS_SCORE, quiz_count=len(LESSON_QUIZZES[slug]), next_lesson=next_lesson(slug),
-        prev_lesson=prev_lesson(slug), total=len(LESSONS),
+        prev_lesson=prev_lesson(slug), total=len(LESSONS), rmt=_rmt_view(svc, slug),
     )
+
+
+def _rmt_view(svc: LearningService, slug: str):
+    """Data RMT yang aman untuk halaman misi (tanpa kunci rencana/isian)."""
+    import re
+
+    from .content.rmt import (PHASE_KEYS, PHASES, PLAN_MAX_ATTEMPTS, RECIPROCITY_PROMPT, REFLECTION_QUESTIONS,
+                              lesson_rmt, public_plan)
+
+    data = lesson_rmt(slug)
+    if not data:
+        return None
+    lesson = LESSON_BY_SLUG[slug]
+    v3 = svc.v3_ready()
+    done = svc.completed_plans(slug, PLAN_MAX_ATTEMPTS) if v3 else set()
+    cases = lesson.get("cases") or []
+    base = lesson.get("examples") or cases
+    examples = []
+    for i, ex in enumerate(data["examples"]):
+        src = base[i]
+        is_case = bool(cases)
+        examples.append({
+            **{k: ex[k] for k in ("id", "known", "asked", "important", "unit", "validation")},
+            "index": i, "is_case": is_case, "title": src["title"], "question": src["question"],
+            "steps": ex.get("steps") or src["steps"],
+            "answer": src.get("answer_text") if is_case else src["answer"],
+            "interpretation": src.get("interpretation") if is_case else None,
+            "try_value": src["answer"] if is_case else None, "try_unit": src.get("unit", "") if is_case else "",
+            "table": ex.get("table"), "plan": public_plan(ex["plan"], ex["id"]), "done": ex["id"] in done,
+        })
+    f = data["faded"]
+    lines = []
+    for ln in f["lines"]:
+        parts = re.split(r"(\[b\d+\])", ln["text"])
+        lines.append([{"blank": part[1:-1]} if re.fullmatch(r"\[b\d+\]", part) else {"text": part} for part in parts if part])
+    faded = {"id": f["id"], "title": f["title"], "known": f["known"], "asked": f["asked"], "formula": f["formula"], "lines": lines}
+    prog = svc.phase_progress(slug) if v3 else None
+    phase = (prog or {}).get("current_phase") if (prog or {}).get("current_phase") in PHASE_KEYS else "A"
+    completed_phases = [k for k in ((prog or {}).get("completed_phases") or []) if k in PHASE_KEYS]
+    return {"v3": v3, "meaning": data["meaning"], "examples": examples, "faded": faded, "reciprocity": RECIPROCITY_PROMPT,
+            "transfer_questions": data.get("transfer_questions", []), "reflection_questions": REFLECTION_QUESTIONS,
+            "reflection": svc.latest_reflection(slug) if v3 else None, "max_attempts": PLAN_MAX_ATTEMPTS,
+            "representation": data["representation"], "phases": PHASES, "phase": phase, "completed_phases": completed_phases,
+            "faded_done": svc.faded_done(slug, f["id"]) if v3 else False}
 
 
 @bp.route("/lab")

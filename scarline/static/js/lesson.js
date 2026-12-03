@@ -323,17 +323,32 @@
       kind: 'lesson', ref: cfg.slug,
       noXpText: function () { return 'XP misi diberikan saat kamu menekan “Selesaikan Misi”.'; },
       onFinish: function (res) {
-        if (res.passed && !cfg.completed) {
+        if (res.passed) { completeBtn.setAttribute('data-quiz-passed', '1'); if (SC.onQuizPassed) SC.onQuizPassed(); }
+        if (res.passed && !cfg.completed && cfg.needReflection) {
+          status.textContent = 'Mini quiz lulus! Simpan refleksimu (Fase E) untuk menyelesaikan misi.';
+          SC.toast('Mini quiz lulus!', 'Tekan “Lanjut” ke Fase E untuk menulis refleksi.', 'happy');
+        } else if (res.passed && !cfg.completed) {
           completeBtn.disabled = false;
           status.textContent = 'Mini quiz lulus! Klik “Selesaikan Misi” untuk membuka wilayah baru.';
           say('happy', 'Mini quiz lulus! Tinggal satu klik lagi untuk menyelesaikan misi ini.', 'ok');
-          document.getElementById('complete-bar').scrollIntoView({ behavior: 'smooth', block: 'center' });
         } else if (!res.passed) {
           say('encourage', 'Belum lulus, tapi tidak apa-apa! Baca lagi bagian konsep dan contoh, lalu ulangi mini quiz.', 'bad');
         }
       }
     });
     document.getElementById('start-quiz').addEventListener('click', function () { runner.start(); });
+    // dipanggil rmt.js setelah refleksi tersimpan
+    SC.onReflectionSaved = function () {
+      cfg.needReflection = false;
+      if (cfg.completed) return;
+      if (completeBtn.getAttribute('data-quiz-passed')) {
+        completeBtn.disabled = false;
+        status.textContent = 'Refleksi tersimpan! Klik “Selesaikan Misi” untuk membuka wilayah baru.';
+        document.getElementById('complete-bar').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else {
+        status.textContent = 'Refleksi tersimpan. Sekarang lulus mini quiz untuk menyelesaikan misi.';
+      }
+    };
 
     completeBtn.addEventListener('click', function () {
       SC.busy(completeBtn, true, 'Menyimpan...');

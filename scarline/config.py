@@ -1,3 +1,4 @@
+
 """Konfigurasi SCARLINE dari environment variable (.env)."""
 import os
 import secrets
@@ -21,18 +22,22 @@ class Config:
 
     SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
     SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "").strip()
-    # Service role key HANYA dipakai di server (Python) untuk menulis skor/XP.
-    # Jangan pernah dikirim ke browser.
+
+    # Service role key hanya digunakan di server.
     SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 
     SITE_URL = os.environ.get("SITE_URL", "http://localhost:5000").strip().rstrip("/")
-    # Default: akun langsung aktif (dibuat lewat Admin API di server) sehingga tidak
-    # terkena batas kirim email bawaan Supabase. Set 1 untuk mewajibkan konfirmasi email.
+
     REQUIRE_EMAIL_CONFIRMATION = _bool("REQUIRE_EMAIL_CONFIRMATION", False)
 
-    # SCAR AI Tutor (opsional). Kunci HANYA dipakai server; tanpa kunci, tutor dasar lokal yang aktif.
-    ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    TUTOR_MODEL = os.environ.get("TUTOR_MODEL", "claude-opus-5-5").strip() or "claude-opus-5-5"
+    # Email administrator yang boleh membuka /admin/export (dipisah koma). Akun juga harus diberi
+    # penanda app_metadata.scarline_admin lewat scripts/grant_admin.py.
+    ADMIN_EMAILS = os.environ.get("ADMIN_EMAILS", "").strip()
+
+   
+    # Gemini AI Tutor
+    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
 
     SESSION_COOKIE_NAME = "scarline_session"
     SESSION_COOKIE_HTTPONLY = True

@@ -40,6 +40,9 @@
         g.appendChild(row);
         return g;
       }
+      var reason = SC.reasonBox('Alasanmu: hitung perubahan dari titik ' + SC.pt(p1[0], p1[1]) + ' ke ' + SC.pt(p2[0], p2[1]),
+        [{ key: 'dy', label: 'Δy =', hint: 'y₂ − y₁' }, { key: 'dx', label: 'Δx =', hint: 'x₂ − x₁' }]);
+      area.appendChild(reason.el);
       var controls = el('div', { style: 'margin-top:14px' });
       controls.appendChild(group('Tuas gradien (m)', 'm', round.m_options));
       controls.appendChild(group('Tuas konstanta (c)', 'c', round.c_options));
@@ -48,15 +51,19 @@
       area.appendChild(controls);
       test.addEventListener('click', function () {
         if (locked) return;
+        var why = reason.get();
+        if (!why) { ctx.say('hint', 'Tulis dulu Δy dan Δx dari dua titik bantu. Gradien = Δy ÷ Δx — itulah alasanmu memilih tuas m.', 'bad'); return; }
         if (pick.m === null || pick.c === null) { ctx.say('hint', 'Pilih satu tuas m dan satu tuas c dulu!', 'bad'); return; }
-        ctx.submit({ m: pick.m, c: pick.c }).then(function (res) {
+        ctx.submit({ answer: { m: pick.m, c: pick.c }, reason: why }).then(function (res) {
           if (!res) return;
+          reason.show(res.reason);
+          if (res.done || res.correct) reason.lock();
           if (res.correct) { locked = true; draw('ok'); }
           else if (res.done) { locked = true; }
         });
       });
       draw();
-      return { intro: 'Mesin rusak! Garis putus-putus adalah target. Pilih m dan c yang tepat, lalu UJI MESIN.' };
+      return { intro: 'Mesin rusak! Hitung dulu Δy dan Δx dari dua titik bantu, lalu pilih m dan c yang tepat dan UJI MESIN.' };
     }
   };
 })(window.SC);

@@ -21,9 +21,10 @@ INFO = {
     "mechanic": "Klik garis tersangka di grafik",
     "rules": [
         "Setiap kasus memiliki beberapa garis tersangka dan satu berkas petunjuk.",
+        "Terjemahkan petunjuk menjadi y = mx + c: tuliskan m dan c pelaku sebelum menuduh.",
         "Klik garis yang cocok dengan petunjuk langsung pada grafik.",
         "Tuduhan salah? Identitas garis itu terungkap sebagai petunjuk tambahan.",
-        "2 kesempatan per kasus. Poin 100 (sekali tebak) atau 60.",
+        "2 kesempatan per kasus. Poin 100 (sekali tebak) atau 60; separuhnya jika m atau c yang kamu tulis salah.",
     ],
     "levels": {"easy": "5 kasus, 3 tersangka, petunjuk y = mx + c", "medium": "6 kasus, 4 tersangka, bentuk umum & titik-gradien",
                "hard": "7 kasus, 5 tersangka, dua titik & sejajar/tegak lurus"},
@@ -82,7 +83,7 @@ def generate(rng: Random, difficulty: str):
             style = "general"
         rounds.append({
             "public": {"range": 6, "clue": _clue(style, m, c, rng),
-                       "lines": [{"m": str(lm), "c": str(lc)} for lm, lc in shuffled]},
+                       "lines": [{"m": str(lm), "c": str(lc)} for lm, lc in shuffled], "needs_reason": True},
             "answer": target, "m": str(m), "c": str(c),
             "labels": [slope_intercept(lm, lc) for lm, lc in shuffled],
             "solution": slope_intercept(m, c),
@@ -102,3 +103,29 @@ def check(rnd: dict, answer) -> dict:
         return {"correct": True, "feedback": "", "explain": f"Pelakunya {rnd['solution']}."}
     return {"correct": False, "feedback": f"Bukan dia! Garis itu adalah {rnd['labels'][idx]}. Bandingkan lagi dengan berkas petunjuk.",
             "reveal": {"index": idx, "label": rnd["labels"][idx]}}
+
+
+def _frac_in(value, label):
+    from ..mathcore import to_frac
+
+    try:
+        return to_frac(value)
+    except (MathInputError, ValueError, TypeError, ZeroDivisionError):
+        raise MathInputError(f"Isi {label} dengan angka, misalnya 2, −3, atau 1/2.")
+
+
+def check_reason(rnd: dict, reason: dict, answer) -> dict:
+    """Alasan: m dan c pelaku hasil menerjemahkan petunjuk."""
+    um, uc = _frac_in(reason.get("m"), "m"), _frac_in(reason.get("c"), "c")
+    m, c = Fraction(rnd["m"]), Fraction(rnd["c"])
+    if (um, uc) == (m, c):
+        return {"ok": True, "feedback": "m dan c yang kamu temukan tepat!"}
+    if um == m:
+        return {"ok": False, "phase": "output", "feedback": "Gradiennya tepat, tetapi nilai c belum tepat. Titik potong sumbu Y adalah (0, c)."}
+    if uc == c:
+        return {"ok": False, "phase": "elaborasi", "feedback": "Nilai c tepat, tetapi gradiennya belum. Gunakan Δy ÷ Δx, −a/b, atau syarat sejajar/tegak lurus sesuai petunjuk."}
+    return {"ok": False, "phase": "input", "feedback": "Baca lagi berkas petunjuknya: informasi apa yang memberi m, dan apa yang memberi c?"}
+
+
+def model_reason(rnd: dict) -> dict:
+    return {"m": rnd["m"], "c": rnd["c"]}

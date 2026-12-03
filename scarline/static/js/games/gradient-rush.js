@@ -70,6 +70,11 @@
     area.appendChild(el('div', { class: 'machine', html: 'Pilih garis dengan gradien <span style="color:#fff">m = ' + SC.esc(round.target) + '</span>' }));
     var grid = el('div', { class: 'pick-grid' });
     area.appendChild(grid);
+    var reason = SC.reasonBox('Alasanmu: Δy dan Δx garis yang kamu pilih', [{ key: 'dy', label: 'Δy =', hint: 'y₂ − y₁' }, { key: 'dx', label: 'Δx =', hint: 'x₂ − x₁' }]);
+    area.appendChild(reason.el);
+    var check = el('button', { class: 'btn btn-primary', type: 'button', text: 'Periksa pilihanku', disabled: true });
+    area.appendChild(check);
+    var chosen = null;
     var locked = false;
     var btns = round.options.map(function (o, i) {
       var b = el('button', { type: 'button', 'aria-label': 'Garis ' + 'ABCD'[i] }, [el('span', { class: 'tag', text: 'ABCD'[i] })]);
@@ -85,15 +90,24 @@
         if (locked) return;
         btns.forEach(function (x) { x.classList.remove('sel'); });
         b.classList.add('sel');
-        ctx.submit(i).then(function (res) {
-          if (!res) return;
-          if (res.correct) { locked = true; b.style.borderColor = 'var(--green)'; }
-          else { b.style.opacity = '.45'; if (res.done) locked = true; }
-        });
+        chosen = i; check.disabled = false;
+        ctx.say('hint', 'Garis ' + 'ABCD'[i] + ' dipilih. Sekarang tulis Δy dan Δx dari dua titik ujungnya sebagai alasan, lalu periksa.');
       });
       return b;
     });
-    return { intro: 'Hitung Δy ÷ Δx dari dua titik di setiap garis. Klik garis yang gradiennya ' + round.target + '!' };
+    check.addEventListener('click', function () {
+      if (locked || chosen === null) return;
+      var why = reason.get();
+      if (!why) { ctx.say('hint', 'Isi Δy dan Δx garis pilihanmu dulu — itulah alasan matematismu.', 'bad'); return; }
+      var b = btns[chosen];
+      ctx.submit({ answer: chosen, reason: why }).then(function (res) {
+        if (!res) return;
+        reason.show(res.reason);
+        if (res.correct) { locked = true; b.style.borderColor = 'var(--green)'; reason.lock(); check.disabled = true; }
+        else { b.style.opacity = '.45'; if (res.done) { locked = true; reason.lock(); check.disabled = true; } }
+      });
+    });
+    return { intro: 'Hitung Δy ÷ Δx dari dua titik di setiap garis. Pilih garis yang gradiennya ' + round.target + ', tulis Δy dan Δx-nya, lalu periksa!' };
   }
 
   SC.Games['gradient-rush'] = {

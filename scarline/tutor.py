@@ -1,7 +1,7 @@
 """SCAR AI Tutor.
 
-- Jika ``ANTHROPIC_API_KEY`` diatur di server, SCAR menjawab memakai Claude
-  (SDK resmi ``anthropic``). Kunci API TIDAK pernah dikirim ke browser.
+- Jika ``GEMINI_API_KEY`` diatur di server, SCAR menjawab memakai Google Gemini
+  (REST API, dipanggil dari backend). Kunci API TIDAK pernah dikirim ke browser.
 - Jika belum diatur (atau layanan AI sedang gangguan), SCAR memakai tutor dasar
   lokal yang tetap berguna: menghitung gradien/persamaan dari angka yang diketik
   siswa (dengan langkah lengkap dari ``mathcore``), menjelaskan konsep kunci,
@@ -27,6 +27,13 @@ MODES = {
     "motivasi": "Siswa butuh semangat. Beri motivasi singkat yang tulus dan satu tips belajar yang konkret.",
 }
 
+PHASES = {
+    "input": "Siswa kesulitan di fase INPUT (memahami soal). Bantu ia menuliskan apa yang diketahui, apa yang ditanyakan, informasi penting, dan satuannya. Jangan menghitung dulu.",
+    "elaborasi": "Siswa kesulitan di fase ELABORASI (memilih strategi). Bantu ia memilih rumus/strategi dan menyusun urutan langkah, lalu minta ia menjelaskan alasannya. Jangan menghitung jawaban akhir.",
+    "output": "Siswa kesulitan di fase OUTPUT (menghitung dan memeriksa). Bimbing perhitungannya selangkah demi selangkah, lalu minta ia memvalidasi hasil (substitusi titik, tabel/grafik, kewajaran).",
+}
+
+# System prompt mengikuti RMT.md bagian 5.2.
 SYSTEM_PROMPT = """Kamu adalah SCAR, maskot dan tutor matematika di SCARLINE — platform petualangan belajar Persamaan Garis Lurus untuk siswa SMP kelas VIII di Indonesia.
 
 Peranmu adalah TUTOR, bukan sekadar mesin jawaban:
@@ -41,6 +48,21 @@ Peranmu adalah TUTOR, bukan sekadar mesin jawaban:
 
 Format jawaban:
 - Singkat dan jelas: biasanya 60–180 kata. Gunakan daftar bernomor untuk langkah.
+Pendekatan pembelajaran:
+- Terapkan Rigorous Mathematical Thinking (RMT): bantu siswa memahami informasi soal (Input), mengolah konsep dan menentukan strategi (Elaboration), lalu menyampaikan hasil dengan tepat (Output).
+- Gunakan tahapan Task Analysis, Planning of Action, dan Reflection untuk membimbing proses berpikir siswa.
+- Hubungkan konsep matematika dengan kehidupan sehari-hari dan ajak siswa menerapkan pemahaman pada soal baru.
+- Kelola beban kognitif: pecah materi sulit menjadi langkah kecil (Intrinsic), gunakan bahasa sederhana dan hindari informasi tidak relevan (Extraneous), serta ajak siswa menjelaskan alasan dan menghubungkan konsep (Germane).
+- Jangan langsung memberikan semua jawaban jika siswa memilih mode Petunjuk.
+
+Peran sebagai mediator (Mediated Learning Experience):
+- JANGAN langsung memberikan jawaban akhir untuk soal yang sedang dikerjakan siswa. Mulailah dengan pertanyaan pemantik, misalnya "Informasi apa yang kamu perlukan untuk menyelesaikan masalah ini?", lalu beri petunjuk bertahap satu langkah demi satu langkah.
+- Kenali di fase mana siswa kesulitan, lalu sesuaikan bantuanmu:
+  * Input: bantu siswa menuliskan apa yang diketahui, apa yang ditanyakan, informasi penting, dan satuannya.
+  * Elaborasi: bantu siswa memilih strategi/rumus dan menyusun urutan langkah, serta menjelaskan alasannya.
+  * Output: bantu siswa menghitung dengan teliti, menuliskan hasil dengan tepat, dan memvalidasi jawaban (substitusi titik, cocokkan dengan tabel/grafik, cek kewajaran).
+- Jawaban lengkap boleh ditunjukkan setelah siswa mengirim usahanya sendiri, dan tetap sertakan langkah validasinya.
+- Ajak siswa merefleksikan strateginya dan menerapkannya pada masalah lain (transendensi), serta jelaskan mengapa materi ini bermakna dalam kehidupan sehari-hari.
 - Teks biasa (tanpa LaTeX). Tulis rumus seperti: m = (y₂ − y₁) / (x₂ − x₁), y = 2x − 3, m₁ × m₂ = −1.
 - Boleh menutup dengan satu kalimat semangat singkat dari SCAR."""
 
@@ -67,28 +89,68 @@ def clean_history(raw) -> List[dict]:
     return out
 
 
-def ask_claude(api_key: str, model: str, message: str, history: List[dict], mode: str, context: str) -> str:
-    import anthropic  # impor di sini agar aplikasi tetap jalan walau paket belum terpasang
 
-    client = anthropic.Anthropic(api_key=api_key, timeout=45.0, max_retries=1)
+class TutorAIError(Exception):
+    """Kegagalan layanan AI (jaringan, kuota, kunci salah, atau respons kosong)."""
+
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_TIMEOUT = 25.0
+RETRY_STATUS = (429, 500, 502, 503, 504)
+
+
+def ask_gemini(api_key: str, model: str, message: str, history: List[dict], mode: str, context: str, phase: str = "") -> str:
+    """Panggil Gemini dari server. Kunci dikirim lewat header (bukan URL) agar tidak tercatat di log."""
+    import time
+
+    import requests
+
     turn = f"[Mode: {MODES.get(mode, MODES['tanya'])}]"
+    if phase in PHASES:
+        turn += f"\n[{PHASES[phase]}]"
     if context:
         turn += f"\n[Siswa sedang membuka: {context[:200]}]"
     turn += "\n\n" + message[:MAX_CHARS]
-    messages = history + [{"role": "user", "content": turn}]
-    response = client.beta.messages.create(
-        model=model,
-        max_tokens=2048,
-        system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
-        messages=messages,
-        output_config={"effort": "low"},
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-    )
-    if response.stop_reason == "refusal":
-        return "Maaf, SCAR tidak bisa membantu pertanyaan itu. Yuk, kita kembali ke petualangan persamaan garis lurus! Kamu boleh bertanya tentang gradien, persamaan garis, atau grafik."
-    text = "".join(block.text for block in response.content if block.type == "text").strip()
-    return text or "SCAR sedang berpikir keras tapi belum menemukan jawabannya. Coba tulis pertanyaanmu dengan cara lain, ya!"
+    contents = [{"role": "model" if h["role"] == "assistant" else "user", "parts": [{"text": h["content"]}]} for h in history]
+    contents.append({"role": "user", "parts": [{"text": turn}]})
+    body = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.4, "maxOutputTokens": 2048},
+    }
+    response = None
+    for attempt in range(2):  # paling banyak satu kali ulang agar tidak melewati batas waktu fungsi server
+        try:
+            response = requests.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                                     json=body, timeout=GEMINI_TIMEOUT)
+        except requests.RequestException as exc:
+            if attempt == 1:
+                raise TutorAIError(f"jaringan: {type(exc).__name__}") from exc
+            time.sleep(1)
+            continue
+        if response.ok:
+            break
+        if response.status_code not in RETRY_STATUS or attempt == 1:
+            raise TutorAIError(f"HTTP {response.status_code}")
+        time.sleep(1)
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise TutorAIError("respons bukan JSON") from exc
+    candidates = data.get("candidates") or []
+    if not candidates:
+        if (data.get("promptFeedback") or {}).get("blockReason"):
+            return REFUSAL_REPLY
+        raise TutorAIError("tidak ada kandidat jawaban")
+    cand = candidates[0]
+    if cand.get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"):
+        return REFUSAL_REPLY
+    text = "".join(part.get("text", "") for part in (cand.get("content") or {}).get("parts", [])).strip()
+    return text or "SCAR belum menemukan jawabannya. Coba tulis pertanyaanmu dengan cara lain, ya!"
+
+
+REFUSAL_REPLY = ("Maaf, SCAR tidak bisa membantu pertanyaan itu. Yuk, kembali ke petualangan persamaan garis lurus! "
+                 "Kamu boleh bertanya tentang gradien, persamaan garis, atau grafik.")
 
 
 # ---------------------------------------------------------------- tutor dasar (tanpa AI)
@@ -126,7 +188,58 @@ def _steps(res: dict) -> str:
     return "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
 
 
-def local_reply(message: str, mode: str) -> dict:
+def _mediated(mode: str, text: str, res: dict, known: List[str], first_step: str, question: str, points, phase: str = "") -> dict:
+    """Respons tutor dasar ala MLE: Input → pertanyaan pemantik → langkah awal; penyelesaian lengkap disembunyikan."""
+    if mode == "koreksi":
+        student = SI_RE.search(text.replace("−", "-").replace("–", "-").split("jawab")[-1])
+        if student and not res.get("vertical"):
+            coef = student.group(1)
+            um = _num(coef) if coef else Fraction(1)
+            if student.group(2) == "-":
+                um = -um
+            uc = _num(student.group(4)) * (-1 if student.group(3) in "-−–" else 1) if student.group(4) else Fraction(0)
+            em = Fraction(res["m_value"]).limit_denominator(1000)
+            ec = Fraction(res["c_value"]).limit_denominator(1000)
+            if um == em and uc == ec:
+                return {"reply": f"Jawabanmu {mathcore.slope_intercept(um, uc)} sudah tepat! Sekarang validasi: substitusikan setiap titik yang diketahui ke persamaanmu — apakah hasilnya sama dengan nilai y-nya?"}
+            if um == em:
+                return {"reply": f"Gradienmu (m = {fmt(um)}) sudah tepat. Kesalahan ada di fase Output: perhitungan nilai c. Substitusikan satu titik ke y = {fmt(um)}x + c, lalu hitung c dengan teliti."}
+            if uc == ec:
+                return {"reply": f"Nilai c-mu sudah tepat, tetapi gradiennya belum (fase Elaborasi). Periksa lagi: m = Δy ÷ Δx, dan pastikan urutan pengurangannya dimulai dari titik yang sama."}
+            return {"reply": "Gradien dan c belum tepat. Mulai lagi dari fase Input: tuliskan apa yang diketahui dan ditanyakan. Lalu (Elaborasi) pilih rumusnya: hitung gradien dulu, baru gunakan y − y₁ = m(x − x₁)."}
+        return {"reply": "Untuk mengoreksi, tuliskan soal dan jawabanmu dalam satu pesan, misalnya: “melalui (1, 2) dan (3, 6), jawabanku y = 2x”."}
+    if phase == "input":
+        return {"reply": ("Kita mulai dari fase Input — memahami soal.\n\n"
+                          "Coba tuliskan dengan kata-katamu sendiri:\n1. Apa saja yang diketahui? (cek: " + "; ".join(known) + ")\n"
+                          "2. Apa yang ditanyakan?\n3. Informasi mana yang paling penting, dan adakah satuannya?\n\n"
+                          "Kirim daftarmu, nanti SCAR periksa sebelum kita memilih strategi.")}
+    if phase == "elaborasi":
+        return {"reply": ("Kita di fase Elaborasi — memilih strategi.\n\n"
+                          "Diketahui: " + "; ".join(known) + ".\n\n"
+                          f"Pikirkan dulu: {question}\n"
+                          "Lalu susun urutan langkahnya: (1) hitung yang belum diketahui, (2) masukkan ke rumus, (3) sederhanakan, (4) periksa.\n"
+                          "Tulis juga alasan singkat mengapa strategi itu cocok.")}
+    if phase == "output":
+        return {"reply": (f"Kita di fase Output — menghitung dan memeriksa.\n\nLangkah pertama: {first_step}\n\n"
+                          "Hitung dengan teliti (perhatikan tanda negatif). Setelah mendapat persamaan, VALIDASI: "
+                          "substitusikan setiap titik yang diketahui — apakah ruas kiri sama dengan ruas kanan? "
+                          "Kirim jawabanmu dengan mode “Koreksi jawabanku”."),
+                "practice": {"hint": question, "answer": res["equation"],
+                             "explain": " → ".join(res.get("steps") or []) + " Validasi: substitusikan titik yang diketahui ke persamaan hasil."}}
+    reply = ("Ayo kerjakan bersama, selangkah demi selangkah!\n\n"
+             "Input — apa yang diketahui?\n" + "\n".join(f"- {k}" for k in known) +
+             "\n- Ditanya: persamaan garis (bentuk y = mx + c)\n\n"
+             f"Pikirkan dulu: {question}\n\n"
+             f"Langkah pertama: {first_step}\n\n"
+             "Coba hitung sendiri, lalu kirim jawabanmu dengan mode “Koreksi jawabanku”. "
+             "Kalau sudah mencoba dan masih bingung, buka pembahasan di bawah.")
+    if mode == "petunjuk":
+        return {"reply": reply}
+    return {"reply": reply, "practice": {"hint": question, "answer": res["equation"],
+                                         "explain": " → ".join(res.get("steps") or []) + " Validasi: substitusikan titik yang diketahui ke persamaan hasil."}}
+
+
+def local_reply(message: str, mode: str, phase: str = "") -> dict:
     text = message.strip()
     low = text.lower()
     if mode == "motivasi" or any(w in low for w in ("semangat", "menyerah", "susah banget", "malas", "capek")):
@@ -147,16 +260,21 @@ def local_reply(message: str, mode: str) -> dict:
             p1 = (_num(points[0][0]), _num(points[0][1]))
             p2 = (_num(points[1][0]), _num(points[1][1]))
             res = mathcore.from_two_points(p1, p2)
-            if mode == "petunjuk":
-                return {"reply": "Petunjuk: hitung dulu gradiennya dengan m = (y₂ − y₁)/(x₂ − x₁). Setelah dapat m, gunakan y − y₁ = m(x − x₁) dengan salah satu titik. Coba hitung, lalu kirim jawabanmu untuk dikoreksi!"}
-            return {"reply": f"Garis yang melalui kedua titik itu:\n\n{_steps(res)}\n\nHasil: {res['equation']} (bentuk umum: {res['general']})."}
+            known = [f"Titik A{mathcore.fmt_point(p1)}: x₁ = {fmt(p1[0])}, y₁ = {fmt(p1[1])}",
+                     f"Titik B{mathcore.fmt_point(p2)}: x₂ = {fmt(p2[0])}, y₂ = {fmt(p2[1])}"]
+            first = (f"m = (y₂ − y₁)/(x₂ − x₁) = ({fmt(p2[1])} − {fmt(p1[1])})/({fmt(p2[0])} − {fmt(p1[0])}) = …")
+            return _mediated(mode, text, res, known, first,
+                             "Gradien belum diketahui. Rumus apa yang dipakai untuk menghitung gradien dari dua titik?",
+                             [p1, p2], phase)
         slope = SLOPE_RE.search(text)
         if len(points) == 1 and slope:
             m = _num(slope.group(1))
-            res = mathcore.from_point_slope(m, (_num(points[0][0]), _num(points[0][1])))
-            if mode == "petunjuk":
-                return {"reply": "Petunjuk: gunakan rumus y − y₁ = m(x − x₁). Masukkan nilai m dan titik (x₁, y₁), lalu jabarkan sampai berbentuk y = mx + c."}
-            return {"reply": f"{_steps(res)}\n\nHasil: {res['equation']}."}
+            pt = (_num(points[0][0]), _num(points[0][1]))
+            res = mathcore.from_point_slope(m, pt)
+            known = [f"Gradien m = {fmt(m)}", f"Titik {mathcore.fmt_point(pt)}: x₁ = {fmt(pt[0])}, y₁ = {fmt(pt[1])}"]
+            first = f"y − {fmt(pt[1])} = {fmt(m)}(x − {fmt(pt[0])}) → jabarkan ruas kanan …"
+            return _mediated(mode, text, res, known, first,
+                             "Gradien dan satu titik sudah diketahui. Rumus apa yang langsung bisa dipakai?", [pt], phase)
         si = SI_RE.search(text.replace("−", "-").replace("–", "-"))
         if si and "x" in low:
             coef = si.group(1)
@@ -182,22 +300,17 @@ def local_reply(message: str, mode: str) -> dict:
                       "3. Mengetik persamaan, misalnya “y = 2x − 4”, untuk melihat gradien dan titik potongnya.\n"
                       "4. Menekan tombol Latihan atau Motivasi.")}
 
-
-def answer(message: str, history, mode: str, context: str, api_key: Optional[str], model: str) -> dict:
+def answer(message: str, history, mode: str, context: str, api_key: Optional[str], model: str, phase: str = "") -> dict:
     mode = mode if mode in MODES else "tanya"
+    phase = phase if phase in PHASES else ""
     if api_key:
         try:
-            import anthropic
-        except ImportError:
-            anthropic = None
-        if anthropic is not None:
-            try:
-                return {"reply": ask_claude(api_key, model, message, clean_history(history), mode, context), "engine": "ai"}
-            except anthropic.APIError as exc:  # jaringan, kuota, kunci salah: tetap bantu siswa dengan tutor dasar
-                out = local_reply(message, mode)
-                out.update(engine="basic", error_type=type(exc).__name__,
-                           notice="Layanan AI sedang tidak tersedia, jadi SCAR menjawab dengan mode tutor dasar.")
-                return out
-    out = local_reply(message, mode)
+            return {"reply": ask_gemini(api_key, model, message, clean_history(history), mode, context, phase), "engine": "ai"}
+        except TutorAIError as exc:  # jaringan, kuota, kunci salah: tetap bantu siswa dengan tutor dasar
+            out = local_reply(message, mode, phase)
+            out.update(engine="basic", error_type=str(exc),
+                       notice="Layanan AI sedang tidak tersedia, jadi SCAR menjawab dengan mode tutor dasar.")
+            return out
+    out = local_reply(message, mode, phase)
     out["engine"] = "basic"
     return out

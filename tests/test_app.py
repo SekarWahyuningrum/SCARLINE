@@ -129,9 +129,18 @@ def key_for(item):
     return QUESTION_BY_ID[item["id"]]["answer"]
 
 
+REFLECTION = {"learned": "Rumus titik-gradien dan rumus gradien dua titik.", "process": "Menulis yang diketahui, memilih rumus, lalu memeriksa.",
+              "confusion": "Tanda negatif; aku akan memeriksa ulang setiap langkah.", "transfer": "Bisa dipakai untuk menghitung tarif ojek per kilometer."}
+
+
 def complete_mission(client, slug):
+    from scarline.content.rmt import lesson_rmt
+
     res = play_quiz(client, "lesson", slug, key_for)
     assert res["passed"]
+    if lesson_rmt(slug):
+        # 503 = migrasi 003 belum ada (refleksi tidak wajib dalam kondisi itu)
+        assert api(client, "/api/rmt/reflection", {"lesson": slug, **REFLECTION}).status_code in (200, 503)
     return api(client, f"/api/lessons/{slug}/complete").get_json()
 
 
@@ -205,6 +214,14 @@ def solve_round(slug, run_id, index, client):
     with client.session_transaction() as sess:
         run = sess["runs"][run_id]
     rnd = build_items(run)[index]["round"]
+    if rnd["public"].get("needs_reason"):
+        inner = dict(rnd)
+        inner["public"] = {k: v for k, v in rnd["public"].items() if k != "needs_reason"}
+        return {"answer": _solve_plain(inner), "reason": GAME_BY_SLUG[slug].model_reason(rnd)}
+    return _solve_plain(rnd)
+
+
+def _solve_plain(rnd):
     if rnd.get("q"):
         return rnd["q"]["answer"]
     if "kind" not in rnd:  # line-detective / parallel-perpendicular

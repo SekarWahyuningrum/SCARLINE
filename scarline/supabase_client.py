@@ -198,12 +198,15 @@ class SupabaseClient:
         columns: str = "*",
         order: Optional[str] = None,
         limit: Optional[int] = None,
+        offset: Optional[int] = None,
     ) -> List[dict]:
         params = {"select": columns, **self._filters(filters)}
         if order:
             params["order"] = order
         if limit:
             params["limit"] = str(limit)
+        if offset:
+            params["offset"] = str(offset)
         service = token is None
         return self._request("GET", f"/rest/v1/{table}", headers=self._headers(token, service=service), params=params) or []
 

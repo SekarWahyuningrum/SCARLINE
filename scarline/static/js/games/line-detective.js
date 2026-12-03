@@ -13,7 +13,8 @@
       ]);
       var holder = el('div', { class: 'detective-plane' });
       var lineup = el('div', { class: 'lineup', role: 'group', 'aria-label': 'Daftar tersangka' });
-      area.appendChild(file); area.appendChild(holder); area.appendChild(lineup);
+      var reason = SC.reasonBox('Terjemahkan petunjuk: pelaku adalah y = mx + c dengan', [{ key: 'm', label: 'm =', hint: 'gradien' }, { key: 'c', label: 'c =', hint: 'konstanta' }]);
+      area.appendChild(file); area.appendChild(reason.el); area.appendChild(holder); area.appendChild(lineup);
       var done = false, eliminated = {};
       var lines = round.lines.map(function (l, i) {
         return { id: i, m: SC.parseNum(l.m), c: SC.parseNum(l.c), cls: 'sus sus-' + i, label: LETTERS[i], labelTone: 'sus-' + i };
@@ -29,10 +30,13 @@
       });
       function accuse(i) {
         if (done || eliminated[i]) return;
+        var why = reason.get();
+        if (!why) { ctx.say('hint', 'Sebelum menuduh, tulis m dan c pelaku berdasarkan berkas petunjuk.', 'bad'); return; }
         buttons.forEach(function (b) { b.disabled = true; });
-        ctx.submit(i).then(function (res) {
+        ctx.submit({ answer: i, reason: why }).then(function (res) {
           buttons.forEach(function (b, k) { b.disabled = !!eliminated[k] || done; });
           if (!res) return;
+          reason.show(res.reason);
           if (res.correct) {
             done = true;
             lines[i].cls += ' thick caught';

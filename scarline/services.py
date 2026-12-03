@@ -178,6 +178,8 @@ class LearningService:
             return {"ok": False, "error": "Misi ini masih terkunci. Selesaikan misi sebelumnya dulu, ya!"}
         if self.best_lesson_quiz(slug) < LESSON_PASS_SCORE:
             return {"ok": False, "error": "Selesaikan mini quiz dengan minimal 2 jawaban benar sebelum menyelesaikan misi."}
+        if self.reflection_required(slug) and not self.latest_reflection(slug):
+            return {"ok": False, "error": "Tulis refleksi di akhir misi terlebih dahulu: apa yang kamu pelajari, bagaimana caramu, dan apa yang masih membingungkan."}
         existing = self._svc("lesson_progress", lesson_slug=slug, limit=1)
         values = {"status": "completed", "completed_at": now_iso(), "updated_at": now_iso(), "quiz_score": self.best_lesson_quiz(slug)}
         if existing:
@@ -345,6 +347,88 @@ class LearningService:
         """Post-test dikerjakan SETELAH petualangan: ketujuh misi selesai dan Final Line Challenge sudah dikerjakan."""
         summary = summary or self.summary()
         return summary["final_unlocked"] and int(summary["stats"].get("finals_taken") or 0) > 0
+
+    # ---- RMT (migrasi 003)
+    def v3_ready(self) -> bool:
+        """True jika tabel migrasi 003 (RMT) tersedia."""
+        key = ("v3", id(self.db))
+        hit = _V2_CACHE.get(key)
+        if hit and time.time() - hit[1] < (600 if hit[0] else 20):
+            return hit[0]
+        try:
+            self.db.select("rmt_reflections", token=None, filters={"user_id": self.user_id}, limit=1)
+            ok = True
+        except SupabaseError as exc:
+            if not is_missing_table(exc):
+                raise
+            ok = False
+        _V2_CACHE[key] = (ok, time.time())
+        return ok
+
+    def record_diagnosis(self, *, source: str, ref: str, phase: str, detail: str, your_answer: str = "",
+                         lesson_slug: Optional[str] = None, topic: Optional[str] = None) -> None:
+        if phase not in ("input", "elaborasi", "output") or not self.v3_ready():
+            return
+        self.db.insert("rmt_diagnoses", {"user_id": self.user_id, "source": source, "ref": ref, "phase": phase,
+                                         "detail": detail[:500], "your_answer": (your_answer or "")[:300],
+                                         "lesson_slug": lesson_slug, "topic": topic})
+
+    def save_plan(self, *, source: str, ref: str, lesson_slug: Optional[str], answers: dict, checks: dict, reason: str,
+                  all_correct: bool, attempt: int) -> None:
+        if not self.v3_ready():
+            return
+        self.db.insert("rmt_plans", {"user_id": self.user_id, "source": source, "ref": ref, "lesson_slug": lesson_slug,
+                                     "answers": answers, "checks": checks, "reason": reason[:1000],
+                                     "all_correct": all_correct, "attempt": attempt})
+
+    def completed_plans(self, lesson_slug: str, max_attempts: int) -> set:
+        """Contoh yang rencananya sudah selesai (benar semua, atau sudah mencapai batas percobaan)."""
+        if not self.v3_ready():
+            return set()
+        done = set()
+        for r in self._svc("rmt_plans", lesson_slug=lesson_slug, limit=500):
+            if r.get("all_correct") or int(r.get("attempt") or 0) >= max_attempts:
+                done.add(r["ref"])
+        return done
+
+    def faded_done(self, lesson_slug: str, faded_id: str) -> bool:
+        if not self.v3_ready():
+            return False
+        return any(r.get("all_correct") for r in self._svc("rmt_plans", lesson_slug=lesson_slug, ref=faded_id, limit=50))
+
+    def phase_progress(self, lesson_slug: str) -> Optional[dict]:
+        if not self.v3_ready():
+            return None
+        rows = self._svc("lesson_phase_progress", lesson_slug=lesson_slug, limit=1)
+        return rows[0] if rows else None
+
+    def save_phase(self, lesson_slug: str, phase: str, completed: List[str]) -> dict:
+        """Simpan fase terakhir siswa. Fase yang sudah tercatat selesai tidak pernah dihapus (hanya ditambah)."""
+        prev = self.phase_progress(lesson_slug) or {}
+        merged = sorted(set(prev.get("completed_phases") or []) | set(completed))
+        row = {"user_id": self.user_id, "lesson_slug": lesson_slug, "current_phase": phase, "completed_phases": merged,
+               "updated_at": now_iso()}
+        rows = self.db.upsert("lesson_phase_progress", row, on_conflict="user_id,lesson_slug")
+        return rows[0] if rows else row
+
+    def latest_reflection(self, lesson_slug: str) -> Optional[dict]:
+        if not self.v3_ready():
+            return None
+        rows = self._svc("rmt_reflections", lesson_slug=lesson_slug, order="created_at.desc", limit=1)
+        return rows[0] if rows else None
+
+    def save_reflection(self, lesson_slug: str, values: dict) -> dict:
+        row = {"user_id": self.user_id, "lesson_slug": lesson_slug, **values}
+        rows = self.db.insert("rmt_reflections", row)
+        lesson = LESSON_BY_SLUG[lesson_slug]
+        self.log("refleksi", f"Menulis refleksi Mission {lesson['no']:02d} — {lesson['region']}", ref=lesson_slug, status="disimpan")
+        return rows[0] if rows else row
+
+    def reflection_required(self, slug: str) -> bool:
+        """Refleksi wajib sebelum misi diselesaikan untuk misi yang sudah memiliki konten RMT."""
+        from .content.rmt import lesson_rmt
+
+        return bool(lesson_rmt(slug)) and self.v3_ready()
 
     # ---- streak
     def active_days(self, limit: int = 400) -> List[date]:

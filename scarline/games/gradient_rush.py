@@ -20,7 +20,7 @@ INFO = {
         "Waktu dihitung oleh server, jadi tidak bisa dicurangi!",
     ],
     "levels": {"easy": "6 jembatan, gradien bilangan bulat", "medium": "8 tantangan, ada pecahan & mode pilih", "hard": "10 tantangan cepat dengan pecahan sulit"},
-    "max_tries": 3,
+    "max_tries": 2,
     "speed_bonus": 50,
 }
 
@@ -59,7 +59,7 @@ def generate(rng: Random, difficulty: str):
                     distract.append(d)
             slopes = shuffled([m] + distract[:3], rng)
             options = [_line_through(s, rng) for s in slopes]
-            public = {"mode": "pick", "target": fmt(m), "target_value": float(m), "options": options}
+            public = {"mode": "pick", "target": fmt(m), "target_value": float(m), "options": options, "needs_reason": True}
             rounds.append({"public": public, "kind": "pick", "m": str(m), "answer": slopes.index(m), "solution": f"Garis {'ABCD'[slopes.index(m)]}"})
     return rounds
 
@@ -97,3 +97,28 @@ def check(rnd: dict, answer) -> dict:
     else:
         fb = f"Jembatanmu terlalu landai (gradienmu {fmt(user)}). Tambah Δy atau kurangi Δx."
     return {"correct": False, "feedback": fb}
+
+
+def check_reason(rnd: dict, reason: dict, answer) -> dict:
+    """Alasan untuk ronde memilih garis: Δy dan Δx dari dua titik ujung garis yang dipilih."""
+    from ..mathcore import to_frac
+
+    try:
+        dy, dx = to_frac(reason.get("dy")), to_frac(reason.get("dx"))
+        idx = int(answer)
+        (x1, y1), (x2, y2) = rnd["public"]["options"][idx]
+    except (MathInputError, ValueError, TypeError, IndexError, ZeroDivisionError):
+        raise MathInputError("Pilih satu garis lalu isi Δy dan Δx dengan angka.")
+    true_m = Fraction(y2 - y1, x2 - x1)
+    if dx == 0:
+        return {"ok": False, "phase": "output", "feedback": "Δx tidak boleh 0. Hitung x₂ − x₁ dari dua titik ujung."}
+    if abs(dx) == abs(x2 - x1) and dy / dx == true_m:
+        return {"ok": True, "feedback": f"Δy ÷ Δx garis pilihanmu = {fmt(true_m)} — alasanmu tepat!"}
+    if dy != 0 and dx / dy == true_m:
+        return {"ok": False, "phase": "elaborasi", "feedback": "Terbalik: gradien = Δy ÷ Δx."}
+    return {"ok": False, "phase": "output", "feedback": f"Hitung ulang dari titik ujung ({x1}, {y1}) dan ({x2}, {y2})."}
+
+
+def model_reason(rnd: dict) -> dict:
+    (x1, y1), (x2, y2) = rnd["public"]["options"][rnd["answer"]]
+    return {"dy": str(y2 - y1), "dx": str(x2 - x1)}

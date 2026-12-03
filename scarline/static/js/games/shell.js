@@ -7,6 +7,36 @@
   var el = SC.el;
   SC.Games = SC.Games || {};
 
+  /** Kotak alasan matematis (anti-tebakan): fields = [{key, label, hint}] */
+  SC.reasonBox = function (title, fields) {
+    var box = el('div', { class: 'reason-box' }, [el('b', { text: '✎ ' + title }),
+      el('p', { class: 'small muted', style: 'margin:2px 0 6px', text: 'Alasan matematis wajib diisi sebelum jawaban diperiksa.' })]);
+    var inputs = {};
+    var row = el('div', { class: 'reason-fields' });
+    fields.forEach(function (f) {
+      var inp = el('input', { class: 'num-input', inputmode: 'decimal', autocomplete: 'off', placeholder: f.hint || '', 'aria-label': f.label });
+      inputs[f.key] = inp;
+      row.appendChild(el('label', { class: 'reason-field' }, [el('span', { text: f.label }), inp]));
+    });
+    box.appendChild(row);
+    var fb = el('p', { class: 'small reason-fb', 'aria-live': 'polite' });
+    box.appendChild(fb);
+    return {
+      el: box,
+      get: function () {
+        var out = {}, ok = true;
+        Object.keys(inputs).forEach(function (k) { var v = inputs[k].value.trim(); if (!v) ok = false; out[k] = v; });
+        return ok ? out : null;
+      },
+      show: function (r) {
+        if (!r) return;
+        fb.innerHTML = (r.ok ? '<b style="color:var(--green)">✓ ' : '<b style="color:var(--red)">' + (r.label ? '[' + SC.esc(r.label) + '] ' : '')) + SC.esc(r.feedback) + '</b>';
+        Object.keys(inputs).forEach(function (k) { inputs[k].classList.toggle('ok', r.ok); inputs[k].classList.toggle('bad', !r.ok); });
+      },
+      lock: function () { Object.keys(inputs).forEach(function (k) { inputs[k].disabled = true; }); }
+    };
+  };
+
   SC.startGameShell = function (slug, title) {
     var intro = document.getElementById('intro');
     var play = document.getElementById('play');
@@ -114,6 +144,7 @@
             SC.scarSay(say, res.done || res.game_over ? 'encourage' : 'hint', html, 'bad');
           }
           if (res.correct && res.explain) say.querySelector('.bubble').innerHTML += '<br><span class="small">' + SC.esc(res.explain) + '</span>';
+          if (res.reason) say.querySelector('.bubble').innerHTML += '<br><span class="small"><b>Alasanmu:</b> ' + (res.reason.ok ? '✓ ' : '✗ ') + SC.esc(res.reason.feedback) + (res.correct && !res.reason.ok ? ' (poin separuh)' : '') + '</span>';
           drawHud();
           if (current.onResult) current.onResult(res);
           if (res.game_over) { state.over = true; nextBtn.textContent = 'Lihat Hasil'; nextBtn.classList.remove('hidden'); }

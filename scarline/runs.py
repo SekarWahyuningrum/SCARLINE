@@ -174,6 +174,17 @@ def submit_answer(run_id: str, run: dict, index: int, answer) -> dict:
     if run.get("hearts") is not None and run["hearts"] <= 0:
         raise RunError("Nyawa habis. Permainan sudah berakhir.")
 
+    # Permainan anti-tebakan: ronde bertanda needs_reason wajib menyertakan alasan matematis.
+    rnd = items[index].get("round") if run["k"] == "game" else None
+    reason_res = None
+    if rnd and rnd["public"].get("needs_reason"):
+        if not isinstance(answer, dict) or "answer" not in answer or not isinstance(answer.get("reason"), dict):
+            return {"invalid": True, "message": "Tuliskan alasan matematismu dulu sebelum jawaban diperiksa."}
+        try:
+            reason_res = GAME_BY_SLUG[run["r"]].check_reason(rnd, answer["reason"], answer["answer"])
+        except MathInputError as exc:
+            return {"invalid": True, "message": str(exc)}
+        answer = answer["answer"]
     try:
         result = _grade_item(items[index], answer, run["r"] if run["k"] == "game" else None)
     except MathInputError as exc:
@@ -204,6 +215,8 @@ def submit_answer(run_id: str, run: dict, index: int, answer) -> dict:
             run["hearts"] = max(0, run["hearts"] - 1)
         elif tries >= max_tries:
             state[3] = 1
+    if reason_res is not None and result["correct"] and not reason_res["ok"]:
+        state[2] = state[2] // 2  # jawaban benar tetapi alasan belum tepat: poin separuh
     if state[3]:
         run["tl"] = now
     run["res"][key] = state
@@ -229,6 +242,8 @@ def submit_answer(run_id: str, run: dict, index: int, answer) -> dict:
     }
     if result.get("reveal"):
         out["reveal"] = result["reveal"]
+    if reason_res is not None:
+        out["reason"] = reason_res
     if reveal:
         out["explain"] = result.get("explain", "")
         out["answer_display"] = result.get("answer_display", "")

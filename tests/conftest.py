@@ -19,7 +19,8 @@ def db():
 
 @pytest.fixture
 def app(db):
-    return create_app({"TESTING": True, "SECRET_KEY": "test-secret", "SITE_URL": "http://localhost"}, db=db)
+    return create_app({"TESTING": True, "SECRET_KEY": "test-secret", "SITE_URL": "http://localhost",
+                       "GEMINI_API_KEY": "", "ADMIN_EMAILS": ""}, db=db)
 
 
 @pytest.fixture

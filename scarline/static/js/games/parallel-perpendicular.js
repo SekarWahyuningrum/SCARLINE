@@ -12,9 +12,10 @@
         el('div', { class: 'pc-eq' }, [el('span', { class: 'l2', text: round.eq2 })])
       ]);
       var dock = el('div', { class: 'pair-dock' }, [card]);
+      var reason = SC.reasonBox('Alasanmu: gradien kedua garis', [{ key: 'm1', label: 'm₁ =', hint: 'garis 1' }, { key: 'm2', label: 'm₂ =', hint: 'garis 2' }]);
       var portals = el('div', { class: 'portals portals-' + round.portals.length });
       var graph = el('div', { class: 'pair-graph hidden' });
-      area.appendChild(dock); area.appendChild(portals); area.appendChild(graph);
+      area.appendChild(dock); area.appendChild(reason.el); area.appendChild(portals); area.appendChild(graph);
       var done = false;
       var buttons = round.portals.map(function (p) {
         var b = el('button', { type: 'button', class: 'portal portal-' + p.key, 'data-key': p.key }, [el('span', { class: 'portal-ring', 'aria-hidden': 'true' }), el('b', { text: p.label })]);
@@ -45,11 +46,14 @@
       });
       function choose(key, btn) {
         if (done) return;
+        var why = reason.get();
+        if (!why) { ctx.say('hint', 'Tulis dulu gradien m₁ dan m₂ dari kedua persamaan, baru pilih portal.', 'bad'); return; }
         done = true;
         buttons.forEach(function (b) { b.disabled = true; });
         card.classList.add('sent');
-        ctx.submit(key).then(function (res) {
+        ctx.submit({ answer: key, reason: why }).then(function (res) {
           if (!res) { done = false; card.classList.remove('sent'); buttons.forEach(function (b) { b.disabled = false; }); return; }
+          reason.show(res.reason); reason.lock();
           btn.classList.add(res.correct ? 'right' : 'wrong');
           if (!res.correct) {
             var good = buttons.filter(function (b) { return res.answer_display && res.answer_display.indexOf(b.querySelector('b').textContent) === 0; })[0];
@@ -62,7 +66,7 @@
           p.render();
         });
       }
-      return { intro: 'Kartu ' + (index + 1) + ': bandingkan gradien kedua garis, lalu seret kartunya ke portal yang tepat. Semakin cepat, semakin besar bonusnya!' };
+      return { intro: 'Kartu ' + (index + 1) + ': tulis gradien kedua garis (m₁ dan m₂), lalu seret kartunya ke portal yang tepat. Semakin cepat, semakin besar bonusnya!' };
     }
   };
 })(window.SC);

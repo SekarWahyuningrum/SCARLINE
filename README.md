@@ -183,6 +183,9 @@ Buka **http://localhost:5000**. Tanpa kredensial Supabase, halaman publik tetap 
 
 > Sebelum migrasi 002 dijalankan, fitur lama tetap berjalan normal; fitur baru menampilkan pemberitahuan “belum aktif”.
 
+5. Jalankan isi `supabase/migrations/003_scarline_rmt.sql` — juga **hanya menambah** 4 tabel untuk data Rigorous Mathematical Thinking:
+   `lesson_phase_progress` (fase terakhir per misi), `rmt_plans` (rencana penyelesaian & alasan siswa), `rmt_reflections` (jurnal refleksi; setiap kiriman disimpan sebagai baris baru, tidak menimpa), dan `rmt_diagnoses` (kesalahan per fungsi kognitif Input/Elaborasi/Output). Semua dengan RLS (siswa hanya membaca miliknya; penulisan lewat server). Sebelum dijalankan, refleksi menampilkan pemberitahuan dan tidak memblokir penyelesaian misi.
+
 Jika Anda mengubah materi/soal di `scarline/content/`, buat ulang seed:
 
 ```bash
@@ -256,12 +259,38 @@ Level: Line Beginner (0) → Point Seeker (150) → Gradient Climber (350) → E
 
 Lencana: First Step, Coordinate Hunter, Gradient Master, Line Creator, Equation Expert, Parallel Detective, Playground Explorer, Daily Spark, Coordinate Explorer, Equation Solver, Graph Architect, Line Detective, Daily Streak, Rising Line, SCARLINE Champion, Master of Straight Lines.
 
-### SCAR AI Tutor (opsional)
+### SCAR AI Tutor (opsional, Google Gemini)
 
-1. Buat API key di <https://console.anthropic.com>.
-2. Isi `ANTHROPIC_API_KEY` di `.env` (lokal) dan di Environment Variables Vercel. Model default `claude-opus-5-5` (ubah lewat `TUTOR_MODEL`).
-3. Kunci hanya dipakai server Python; browser tidak pernah menerimanya. Setiap sesi dibatasi 40 pertanyaan per jam untuk mengendalikan biaya. Fallback server-side Claude diaktifkan untuk permintaan yang ditolak model.
-4. Tanpa kunci, tutor dasar lokal tetap aktif (menghitung gradien & persamaan dari angka yang diketik, menjelaskan konsep, latihan, motivasi).
+1. Buat API key Gemini di Google AI Studio.
+2. Isi `GEMINI_API_KEY` (dan opsional `GEMINI_MODEL`) di `.env` lokal serta Environment Variables Vercel.
+3. Kunci hanya dipakai server Python dan dikirim lewat header (bukan URL); browser tidak pernah menerimanya. Setiap sesi dibatasi 40 pertanyaan per jam.
+4. Tutor berperan sebagai mediator (MLE): tidak langsung memberi jawaban akhir, tetapi pertanyaan pemantik dan petunjuk bertahap sesuai fase kesulitan (Input/Elaborasi/Output).
+5. Tanpa kunci (atau saat Gemini gangguan), tutor dasar lokal aktif dengan prinsip yang sama: menampilkan Diketahui/Ditanya + langkah awal, mengoreksi jawaban per bagian, dan menyembunyikan pembahasan lengkap sampai siswa mencoba.
+
+### Ekspor data untuk guru/peneliti
+
+1. Isi `ADMIN_EMAILS` (pisahkan dengan koma) di `.env` dan Vercel.
+2. Daftarkan akun admin di SCARLINE, lalu beri izin sekali: `python scripts/grant_admin.py email@sekolah.id` (memasang `app_metadata.scarline_admin`, hanya bisa dilakukan dengan service role key).
+3. Buka `/admin/export` untuk mengunduh CSV: pre/post-test (termasuk persen per topik), refleksi, diagnosis kesalahan, dan rencana penyelesaian. Pengguna lain mendapat 404; isi CSV dinetralkan dari formula injection.
+
+### Rigorous Mathematical Thinking (RMT)
+
+Rujukan teori, rancangan fase, aturan diagnosis, dan prinsip tutor ada di [RMT.md](RMT.md). Konten per modul ada di `scarline/content/rmt.py`; logika penilaian di `scarline/rmt.py`.
+
+Ketujuh misi kini berjalan dalam **lima fase** (satu layar per fase, tombol Lanjut/Kembali, indikator kemajuan, ramah ponsel). Fase berikutnya terbuka setelah syarat fase sebelumnya terpenuhi:
+
+| Fase | Isi | Syarat lanjut |
+|---|---|---|
+| A · Makna | Tujuan, pertanyaan "mengapa ini penting", konteks sehari-hari (MLE: intensionalitas & makna) | Pertanyaan makna dijawab/dibuka |
+| B · Konsep & representasi | Konsep, rumus, dan alat psikologis bertahap: kata-kata → tabel → grafik → persamaan | Keempat representasi dibuka |
+| C · Contoh terbimbing | Tiap contoh: **Input** (Diketahui, Ditanya, Informasi penting, Satuan) → **Elaborasi** (rencana 5 langkah wajib, dinilai server, alasan tertulis) → **Output** (langkah, jawaban akhir, cek substitusi, cek titik, tabel/grafik, kewajaran) | Rencana semua contoh selesai |
+| D · Latihan mandiri | Contoh setengah jadi (*faded worked example*) lalu mini quiz | Isian benar + quiz lulus |
+| E · Refleksi | 3 pertanyaan refleksi + transfer (MLE: transendensi), ringkasan | Refleksi tersimpan sebelum misi selesai |
+
+- Jawaban salah di quiz, rencana, contoh setengah jadi, dan game dicatat sebagai **diagnosis kesalahan** (Input/Elaborasi/Output) dan ikut diekspor.
+- Game Line Builder, Gradient Rush, Line Detective, dan Parallel or Perpendicular? meminta **alasan matematis** (mis. Δy dan Δx, m dan c, m₁ dan m₂) sebelum jawaban diperiksa; alasan salah membuat poin hanya separuh (anti-tebak).
+- Tutor dapat diberi tahu fase kesulitan siswa (Input/Elaborasi/Output) dan menyesuaikan bimbingannya.
+- Tanpa migrasi 003, aplikasi tetap berjalan: fase disimpan di browser, refleksi tidak memblokir penyelesaian misi, dan diagnosis tidak disimpan.
 
 ## Pemecahan masalah
 

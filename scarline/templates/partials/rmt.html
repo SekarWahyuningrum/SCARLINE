@@ -1,0 +1,161 @@
+{# Komponen pembelajaran RMT: makna (MLE meaning), contoh dengan Input–Elaborasi–Output,
+   contoh setengah jadi, dan refleksi + generalisasi (MLE transcendence). #}
+
+{% macro rmt_meaning(m) -%}
+<section class="rmt-card rmt-meaning" data-rmt-meaning>
+  <span class="rmt-tag">{{ icon('spark', 14) }} Makna</span>
+  <h3>{{ m.question }}</h3>
+  <p class="muted small">{{ m.think }}</p>
+  <label class="sr" for="meaning-think">Pendapatmu</label>
+  <textarea id="meaning-think" rows="2" maxlength="300" placeholder="Tulis pendapatmu di sini (tidak dinilai)…" data-meaning-input></textarea>
+  <button type="button" class="btn btn-sm btn-teal" data-meaning-reveal>Lihat jawaban SCAR</button>
+  <ul class="rmt-points hidden" data-meaning-points>{% for p in m.points %}<li>{{ p }}</li>{% endfor %}</ul>
+</section>
+{%- endmacro %}
+
+{% macro rmt_input(ex) -%}
+<dl class="rmt-input">
+  <dt>Diketahui</dt><dd><ul>{% for k in ex.known %}<li>{{ k }}</li>{% endfor %}</ul></dd>
+  <dt>Ditanya</dt><dd>{{ ex.asked }}</dd>
+  <dt>Informasi penting</dt><dd>{{ ex.important }}</dd>
+  {% if ex.unit %}<dt>Satuan</dt><dd>{{ ex.unit }}</dd>{% endif %}
+</dl>
+{%- endmacro %}
+
+{% macro rmt_example(ex, number, reciprocity) -%}
+<article class="rmt-example notebook" data-rmt-example="{{ ex.index }}" data-done="{{ '1' if ex.done else '' }}">
+  <span class="eyebrow">{{ 'Kasus' if ex.is_case else 'Contoh' }} {{ number }} · {{ ex.title }}</span>
+  <p class="q">{{ ex.question }}</p>
+
+  <div class="rmt-phase" data-phase="input">
+    <span class="rmt-tag tag-input">1 · Input — pahami informasinya</span>
+    {{ rmt_input(ex) }}
+  </div>
+
+  <div class="rmt-phase" data-phase="elaborasi">
+    <span class="rmt-tag tag-elab">2 · Elaborasi — susun rencanamu dulu</span>
+    <p class="rmt-prompt">{{ icon('chat', 16) }} {{ reciprocity }}</p>
+    <form class="rmt-plan" data-plan novalidate {% if ex.done %}hidden{% endif %}>
+      <fieldset>
+        <legend>a. Informasi apa saja yang <b>diketahui</b>? <span class="muted small">(boleh lebih dari satu)</span></legend>
+        <div class="chip-pick">{% for o in ex.plan.known_options %}<label><input type="checkbox" name="known" value="{{ loop.index0 }}"><span>{{ o }}</span></label>{% endfor %}</div>
+        <p class="rmt-fb" data-fb="known"></p>
+      </fieldset>
+      <fieldset>
+        <legend>b. Apa yang <b>ditanyakan</b>?</legend>
+        <div class="chip-pick">{% for o in ex.plan.asked_options %}<label><input type="radio" name="asked" value="{{ loop.index0 }}"><span>{{ o }}</span></label>{% endfor %}</div>
+        <p class="rmt-fb" data-fb="asked"></p>
+      </fieldset>
+      <fieldset>
+        <legend>c. <b>Strategi atau rumus</b> apa yang sesuai?</legend>
+        <div class="chip-pick col">{% for o in ex.plan.strategy_options %}<label><input type="radio" name="strategy" value="{{ loop.index0 }}"><span>{{ o }}</span></label>{% endfor %}</div>
+        <p class="rmt-fb" data-fb="strategy"></p>
+      </fieldset>
+      <fieldset>
+        <legend>d. Ketuk langkah sesuai <b>urutan</b> pengerjaannya</legend>
+        <div class="order-pick" data-order>{% for st in ex.plan.steps_display %}<button type="button" class="order-item" data-key="{{ st.key }}"><span class="order-no"></span>{{ st.text }}</button>{% endfor %}</div>
+        <button type="button" class="btn btn-sm btn-ghost" data-order-reset>Ulangi urutan</button>
+        <p class="rmt-fb" data-fb="order"></p>
+      </fieldset>
+      <fieldset>
+        <legend>e. <b>Alasan</b> singkat: mengapa kamu memilih strategi itu?</legend>
+        <textarea name="reason" rows="2" maxlength="400" placeholder="Contoh: karena yang diketahui adalah …, jadi aku memakai …"></textarea>
+        <p class="rmt-fb" data-fb="reason"></p>
+      </fieldset>
+      <div class="row"><button type="submit" class="btn btn-primary">Periksa rencanaku</button><span class="small muted" data-attempt></span></div>
+      <div class="rmt-diag" data-diag aria-live="polite"></div>
+    </form>
+    <div class="rmt-model {{ '' if ex.done else 'hidden' }}" data-model>
+      {% if ex.done %}<p class="small"><b>{{ icon('check', 14) }} Rencanamu sudah tersimpan.</b> Langkah penyelesaian terbuka di bawah.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="rmt-phase {{ '' if ex.done else 'locked' }}" data-phase="output" data-solution>
+    <span class="rmt-tag tag-out">3 · Output — selesaikan &amp; periksa</span>
+    <p class="small muted rmt-lock-msg" {% if ex.done %}hidden{% endif %}>{{ icon('lock', 14) }} Langkah penyelesaian terbuka setelah rencanamu diperiksa.</p>
+    <div class="rmt-solution" {% if not ex.done %}hidden{% endif %}>
+      {% if ex.try_value is not none %}
+      <div class="rmt-try" data-try="{{ ex.try_value }}">
+        <label class="row" style="gap:8px;font-weight:800">Coba hitung dulu sesuai rencanamu: <input class="num-input" style="width:130px" inputmode="decimal" data-try-input aria-label="Hasil hitunganmu"> <span class="small muted">{{ ex.try_unit }}</span></label>
+        <button type="button" class="btn btn-sm btn-primary" data-try-check>Periksa</button>
+        <p class="small" data-try-msg aria-live="polite"></p>
+      </div>
+      {% endif %}
+      <ol class="steps-list reveal" data-steps>{% for s in ex.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+      <div class="row" style="margin:6px 0 10px">
+        <button type="button" class="btn btn-sm btn-teal" data-next-step>Langkah berikutnya</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-all-steps>Tampilkan semua</button>
+      </div>
+      <div class="rmt-validate hidden" data-validate>
+        <p class="answer-line" style="margin-top:0">Jawaban akhir: {{ ex.answer }}</p>
+        <b>{{ icon('check', 16) }} Validasi jawaban</b>
+        <ul>{% for v in ex.validation %}<li>{{ v }}</li>{% endfor %}</ul>
+        {% if ex.table %}<div class="rmt-table" data-rmt-table='{{ ex.table|tojson_attr }}'></div>{% endif %}
+        {% if ex.interpretation %}<p style="margin:10px 0 0"><b>Interpretasi:</b> {{ ex.interpretation }}</p>{% endif %}
+      </div>
+    </div>
+  </div>
+</article>
+{%- endmacro %}
+
+{% macro rmt_faded(f) -%}
+<section class="rmt-card rmt-faded" data-rmt-faded>
+  <span class="rmt-tag">{{ icon('pen', 14) }} Contoh setengah jadi</span>
+  <h3>{{ f.title }}</h3>
+  {{ rmt_input({'known': f.known, 'asked': f.asked, 'important': 'Rumus: ' ~ f.formula, 'unit': None}) }}
+  <p class="small muted">Sebagian langkah sudah dikerjakan. Lengkapi kotak yang kosong, lalu periksa.</p>
+  <form data-faded-form novalidate>
+    <ol class="faded-lines">
+      {% for line in f.lines %}
+        <li>{% for part in line %}{% if part.blank %}<input class="num-input blank" name="{{ part.blank }}" inputmode="decimal" autocomplete="off" aria-label="Isian {{ part.blank }}"><span class="faded-fb" data-faded-fb="{{ part.blank }}"></span>{% else %}{{ part.text }}{% endif %}{% endfor %}</li>
+      {% endfor %}
+    </ol>
+    <button type="submit" class="btn btn-primary btn-sm">Periksa isianku</button>
+    <p class="rmt-conclusion hidden" data-faded-done></p>
+  </form>
+</section>
+{%- endmacro %}
+
+{% macro rmt_reflection(r, lesson) -%}
+<section class="rmt-card rmt-reflect" data-rmt-reflect>
+  <span class="rmt-tag">{{ icon('note', 14) }} Refleksi wajib</span>
+  <h3>Jurnal berpikirku</h3>
+  {% if not r.v3 %}
+    <p class="notice">Refleksi aktif setelah admin menjalankan migrasi database 003 (lihat README).</p>
+  {% else %}
+    <p class="small muted">Jawab singkat dengan kata-katamu sendiri. Refleksi tersimpan di akunmu dan diperlukan untuk menyelesaikan misi.</p>
+    <form data-reflect-form novalidate>
+      {% for key, q in r.reflection_questions %}
+        <div class="field"><label for="rf-{{ key }}">{{ loop.index }}. {{ q }}</label>
+          <textarea id="rf-{{ key }}" name="{{ key }}" rows="2" maxlength="1000">{{ r.reflection[key] if r.reflection else '' }}</textarea>
+          <span class="err" data-rf-err="{{ key }}"></span></div>
+      {% endfor %}
+      {% if r.transfer_questions %}
+        <div class="field"><label for="rf-transfer">4. Generalisasi: {{ r.transfer_questions[0] }}</label>
+          <p class="small muted" style="margin:0 0 4px">{{ r.transfer_questions[1] }}</p>
+          <textarea id="rf-transfer" name="transfer" rows="2" maxlength="1000">{{ r.reflection.transfer if r.reflection else '' }}</textarea>
+          <span class="err" data-rf-err="transfer"></span></div>
+      {% endif %}
+      <div class="row"><button type="submit" class="btn btn-primary">{{ icon('check', 16) }} Simpan refleksi</button><span class="small" data-reflect-msg aria-live="polite">{% if r.reflection %}Refleksi terakhir tersimpan {{ r.reflection.created_at|datefmt }}.{% endif %}</span></div>
+    </form>
+  {% endif %}
+</section>
+{%- endmacro %}
+
+
+{% macro rmt_repr(r) -%}
+<section class="rmt-card rmt-repr" data-rmt-repr>
+  <span class="rmt-tag">{{ icon('lab', 14) }} Alat bantu berpikir</span>
+  <h3>Satu hubungan, empat cara melihatnya</h3>
+  <ol class="repr-steps">
+    <li class="repr-step" data-repr-step="0"><b>1 · Kata-kata</b><p>{{ r.verbal }}</p></li>
+    <li class="repr-step hidden" data-repr-step="1"><b>2 · Tabel</b>
+      <div class="table-wrap"><table class="data mini"><thead><tr>{% for c in r.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in r.rows %}<tr>{% for v in row %}<td>{{ v|string|replace('-', '−') }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></li>
+    <li class="repr-step hidden" data-repr-step="2"><b>3 · Grafik</b><div class="repr-plane" data-plane='{{ r.plane|tojson_attr }}'></div></li>
+    <li class="repr-step hidden" data-repr-step="3"><b>4 · Simbol / persamaan</b><p class="eq-display" style="margin:6px 0">{{ r.symbolic }}</p>
+      <p class="small"><b>Hubungannya:</b> {{ r.link }}</p></li>
+  </ol>
+  <button type="button" class="btn btn-sm btn-teal" data-repr-next>Tampilkan tabel →</button>
+</section>
+{%- endmacro %}

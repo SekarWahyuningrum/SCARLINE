@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Ekspor Data{% endblock %}
+{% block content %}
+<span class="eyebrow">Khusus administrator</span>
+<h1>Ekspor Data Hasil Belajar</h1>
+<p class="muted" style="max-width:760px">File CSV (UTF-8) siap dibuka di Google Sheets: <b>File → Impor → Unggah</b>. Data berisi informasi pribadi siswa — simpan dan bagikan dengan hati-hati.</p>
+<div class="case-grid" style="margin-top:18px">
+  {% for key, d in datasets.items() %}
+    <div class="sheet" style="display:grid;gap:8px">
+      <h3 style="margin:0">{{ d.title }}</h3>
+      <p class="small muted" style="margin:0">{{ d.desc }}</p>
+      {% if counts[key] is none %}
+        <p class="notice" style="margin:0">Tabel belum tersedia — jalankan migrasi database terlebih dahulu.</p>
+      {% else %}
+        <p class="small" style="margin:0"><b>{{ counts[key] }}</b> baris</p>
+        <a class="btn btn-primary btn-sm" href="{{ url_for('admin.export_csv', dataset=key) }}" download>{{ icon('download', 16) }} Unduh CSV</a>
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

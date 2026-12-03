@@ -160,6 +160,13 @@ def answer(run_id):
     result = submit_answer(run_id, run, index, data.get("answer"))
     if result.get("invalid"):
         return jsonify(result), 422
+    if run["k"] == "game" and result.get("reason") and not result["reason"]["ok"]:
+        from .rmt import PHASE_LABELS
+
+        reason = result["reason"]
+        _svc().record_diagnosis(source="game", ref=f"{run['r']}:{index}", phase=reason.get("phase", "elaborasi"),
+                                detail=reason["feedback"], your_answer=str(data.get("answer", {}).get("reason", ""))[:300])
+        reason["label"] = PHASE_LABELS.get(reason.get("phase", "elaborasi"))
     if run["k"] != "game" and result.get("done"):
         q = build_items(run)[index]["q"]
         svc = _svc()
@@ -171,6 +178,14 @@ def answer(run_id):
         elif not result["correct"] and svc.v2_ready():
             svc.record_mistake(q["id"], user_answer_text(q, data.get("answer")), run["k"])
             result["saved_mistake"] = True
+        if not result["correct"] and run["k"] != "mistake":
+            from .rmt import PHASE_LABELS, diagnose_answer
+
+            phase, detail = diagnose_answer(q, data.get("answer"))
+            svc.record_diagnosis(source=run["k"], ref=q["id"], phase=phase, detail=detail,
+                                 your_answer=user_answer_text(q, data.get("answer")), topic=q.get("topic"),
+                                 lesson_slug=run["r"] if run["k"] == "lesson" else None)
+            result["diagnosis"] = {"phase": phase, "label": PHASE_LABELS[phase], "detail": detail}
     return jsonify(result)
 
 
@@ -303,9 +318,10 @@ def tutor_chat():
     session["tutor_ts"] = stamps + [now]
     cfg = current_app.config
     out = tutor.answer(message, data.get("history"), str(data.get("mode") or "tanya"), str(data.get("context") or ""),
-                       cfg.get("ANTHROPIC_API_KEY"), cfg.get("TUTOR_MODEL"))
-    if out.pop("error_type", None):
-        current_app.logger.warning("Tutor AI gagal, memakai tutor dasar.")
+                       cfg.get("GEMINI_API_KEY"), cfg.get("GEMINI_MODEL"), str(data.get("phase") or ""))
+    error_type = out.pop("error_type", None)
+    if error_type:
+        current_app.logger.warning("Tutor AI gagal (%s), memakai tutor dasar.", error_type)
     return jsonify(out)
 
 
@@ -373,3 +389,149 @@ def bookmark():
         return _err("Materi tidak dikenal.", 404)
     on = svc.toggle_list_pref(key, slug)
     return jsonify({"ok": True, "on": on, "list": key})
+
+
+# ------------------------------------------------------------------ RMT: rencana, contoh setengah jadi, refleksi
+def _rmt_lesson(slug: str):
+    from .content.rmt import lesson_rmt
+
+    data = lesson_rmt(slug)
+    if not data or slug not in LESSON_BY_SLUG:
+        return None
+    return data
+
+
+def _rmt_unlocked(svc: LearningService, slug: str):
+    if not svc.unlocked(slug, svc.completed_lessons()):
+        return _err("Misi ini masih terkunci.", 403)
+    return None
+
+
+@bp.post("/rmt/plan")
+@api_login_required
+def rmt_plan():
+    """Elaborasi: nilai rencana penyelesaian siswa sebelum langkah perhitungan dibuka."""
+    from flask import session
+
+    from .content.rmt import PLAN_MAX_ATTEMPTS
+    from .rmt import PHASE_LABELS, check_plan
+
+    data = request.get_json(silent=True) or {}
+    slug = str(data.get("lesson") or "")
+    content = _rmt_lesson(slug)
+    if not content:
+        return _err("Misi tidak ditemukan.", 404)
+    svc = _svc()
+    if (resp := _rmt_unlocked(svc, slug)):
+        return resp
+    try:
+        example = content["examples"][int(data.get("example"))]
+    except (TypeError, ValueError, IndexError):
+        return _err("Contoh soal tidak ditemukan.", 404)
+    res = check_plan(example["plan"], data)
+    attempts = dict(session.get("rmt_att", {}))
+    attempt = int(attempts.get(example["id"], 0)) + 1
+    attempts[example["id"]] = attempt
+    session["rmt_att"] = attempts
+    for phase, part, detail in res["diagnoses"]:
+        svc.record_diagnosis(source="rencana", ref=f"{example['id']}:{part}", phase=phase, detail=detail, lesson_slug=slug)
+    svc.save_plan(source="contoh", ref=example["id"], lesson_slug=slug, answers=res["answers"],
+                  checks={k: v["ok"] for k, v in res["parts"].items()}, reason=res["reason"],
+                  all_correct=res["all_correct"], attempt=attempt)
+    reason_ok = res["parts"]["reason"]["ok"]
+    unlocked = res["all_correct"] or (attempt >= PLAN_MAX_ATTEMPTS and reason_ok)
+    out = {"parts": res["parts"], "all_correct": res["all_correct"], "attempt": attempt, "max_attempts": PLAN_MAX_ATTEMPTS,
+           "unlocked": unlocked, "diagnoses": [{"phase": p, "label": PHASE_LABELS[p], "detail": d} for p, _, d in res["diagnoses"]]}
+    if unlocked:
+        plan = example["plan"]
+        out["model"] = {"known": [plan["known_options"][i] for i in plan["known_correct"]],
+                        "asked": plan["asked_options"][plan["asked_correct"]],
+                        "strategy": plan["strategy_options"][plan["strategy_correct"]],
+                        "steps": plan["steps"], "reason": plan["model_reason"]}
+    return jsonify(out)
+
+
+@bp.post("/rmt/faded")
+@api_login_required
+def rmt_faded():
+    """Contoh setengah jadi: periksa isian langkah yang dikosongkan."""
+    from .rmt import PHASE_LABELS, check_faded
+
+    data = request.get_json(silent=True) or {}
+    slug = str(data.get("lesson") or "")
+    content = _rmt_lesson(slug)
+    if not content or not content.get("faded"):
+        return _err("Contoh setengah jadi tidak ditemukan.", 404)
+    svc = _svc()
+    if (resp := _rmt_unlocked(svc, slug)):
+        return resp
+    faded = content["faded"]
+    answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
+    res = check_faded(faded, answers)
+    for phase, key, detail in res["diagnoses"]:
+        svc.record_diagnosis(source="setengah-jadi", ref=f"{faded['id']}:{key}", phase=phase, detail=detail,
+                             your_answer=str(answers.get(key, "")), lesson_slug=slug)
+    svc.save_plan(source="setengah-jadi", ref=faded["id"], lesson_slug=slug,
+                  answers={k: str(v)[:40] for k, v in answers.items()}, checks={k: v["ok"] for k, v in res["results"].items()},
+                  reason="", all_correct=res["all_correct"], attempt=1)
+    for r in res["results"].values():
+        if "phase" in r:
+            r["label"] = PHASE_LABELS[r["phase"]]
+    out = {"results": res["results"], "all_correct": res["all_correct"]}
+    if res["all_correct"]:
+        out["conclusion"] = faded["conclusion"]
+    return jsonify(out)
+
+
+@bp.post("/rmt/reflection")
+@api_login_required
+def rmt_reflection():
+    """Refleksi (jurnal RMT) di akhir modul."""
+    from .content.rmt import REFLECTION_QUESTIONS
+
+    data = request.get_json(silent=True) or {}
+    slug = str(data.get("lesson") or "")
+    content = _rmt_lesson(slug)
+    if not content:
+        return _err("Misi tidak ditemukan.", 404)
+    svc = _svc()
+    if not svc.v3_ready():
+        return _err("Refleksi aktif setelah admin menjalankan migrasi database 003_scarline_rmt.sql (lihat README).", 503)
+    if (resp := _rmt_unlocked(svc, slug)):
+        return resp
+    values, errors = {}, {}
+    for key, _q in REFLECTION_QUESTIONS:
+        text = " ".join(str(data.get(key) or "").split())[:1000]
+        if len(text) < 10:
+            errors[key] = "Tulis minimal satu kalimat singkat (10 karakter)."
+        values[key] = text
+    values["transfer"] = " ".join(str(data.get("transfer") or "").split())[:1000]
+    if content.get("transfer_questions") and len(values["transfer"]) < 10:
+        errors["transfer"] = "Jawab pertanyaan generalisasi dengan minimal satu kalimat singkat."
+    if errors:
+        return jsonify({"error": "Lengkapi refleksimu dulu, ya.", "fields": errors}), 400
+    svc.save_reflection(slug, values)
+    return jsonify({"ok": True, "saved": True})
+
+
+@bp.post("/rmt/phase")
+@api_login_required
+def rmt_phase():
+    """Simpan fase pembelajaran terakhir (A–E) agar siswa bisa melanjutkan dari fase yang sama."""
+    from .content.rmt import PHASE_KEYS
+
+    data = request.get_json(silent=True) or {}
+    slug = str(data.get("lesson") or "")
+    if not _rmt_lesson(slug):
+        return _err("Misi tidak ditemukan.", 404)
+    phase = str(data.get("phase") or "")
+    completed = [k for k in (data.get("completed") or []) if k in PHASE_KEYS] if isinstance(data.get("completed"), list) else []
+    if phase not in PHASE_KEYS:
+        return _err("Fase tidak dikenal.")
+    svc = _svc()
+    if (resp := _rmt_unlocked(svc, slug)):
+        return resp
+    if not svc.v3_ready():
+        return jsonify({"ok": True, "saved": False})
+    svc.save_phase(slug, phase, completed)
+    return jsonify({"ok": True, "saved": True})

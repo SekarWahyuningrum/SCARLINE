@@ -52,6 +52,9 @@ def create_app(overrides: dict | None = None, db=None) -> Flask:
     app.register_blueprint(views.bp)
     app.register_blueprint(auth.bp)
     app.register_blueprint(api.bp)
+    from . import admin
+
+    app.register_blueprint(admin.bp)
 
     def _macro(template: str, name: str):
         def call(*args, **kwargs):

@@ -22,6 +22,7 @@ UNIQUE = {
     "mistakes": [("user_id", "question_id")],
     "user_preferences": [("user_id",)],
     "challenge_progress": [("user_id", "kind", "ref")],
+    "lesson_phase_progress": [("user_id", "lesson_slug")],
 }
 OWNER = {"profiles": "id"}
 _clock = itertools.count()
@@ -83,7 +84,11 @@ class FakeSupabase:
         return self._session(user)
 
     def get_user(self, token):
-        return {"id": self.tokens[token]}
+        uid = self.tokens.get(token)
+        if uid is None:
+            raise SupabaseError("invalid JWT", 401)
+        user = next(u for u in self.users.values() if u["id"] == uid)
+        return {"id": uid, "email": user["email"], "app_metadata": user.get("app_metadata", {})}
 
     def sign_out(self, token):
         self.tokens.pop(token, None)
@@ -118,7 +123,7 @@ class FakeSupabase:
         if table in self.missing_tables:
             raise SupabaseError(f"Could not find the table 'public.{table}' in the schema cache", 404)
 
-    def select(self, table, *, token=None, filters=None, columns="*", order=None, limit=None):
+    def select(self, table, *, token=None, filters=None, columns="*", order=None, limit=None, offset=None):
         self._exists(table)
         rows = [r for r in self.tables.get(table, []) if self._match(r, filters)]
         if token is not None:  # RLS: hanya baris milik pemilik token
@@ -127,11 +132,14 @@ class FakeSupabase:
                 raise SupabaseError("JWT expired", 401)
             owner = OWNER.get(table, "user_id")
             if table in ("profiles", "lesson_progress", "quiz_attempts", "game_attempts", "user_stats", "user_achievements", "activity_logs", "daily_claims",
-                         "assessment_attempts", "mistakes", "diary_notes", "user_preferences", "challenge_progress"):
+                         "assessment_attempts", "mistakes", "diary_notes", "user_preferences", "challenge_progress",
+                         "lesson_phase_progress", "rmt_plans", "rmt_reflections", "rmt_diagnoses"):
                 rows = [r for r in rows if r.get(owner) == uid]
         if order:
             col, _, direction = order.partition(".")
             rows.sort(key=lambda r: (r.get(col) is None, r.get(col), r.get("_seq")), reverse=direction == "desc")
+        if offset:
+            rows = rows[offset:]
         if limit:
             rows = rows[:limit]
         return copy.deepcopy(rows)
