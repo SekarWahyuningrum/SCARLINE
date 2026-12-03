@@ -329,7 +329,7 @@ def test_tutor_phase_passed_to_gemini(monkeypatch):
     from scarline import tutor
     seen = {}
 
-    def fake(api_key, model, message, history, mode, context, phase=""):
+    def fake(api_key, model, message, history, mode, context, phase="", **kw):
         seen["phase"] = phase
         return "ok"
     monkeypatch.setattr(tutor, "ask_gemini", fake)
@@ -347,3 +347,30 @@ def test_health_reports_flags_without_secrets(app, client):
     assert "rahasia" not in body and "guru@" not in body and r.headers["Cache-Control"] == "no-store"
     app.config.update(GEMINI_API_KEY="")
     assert client.get("/api/health").get_json()["tutor_ai_configured"] is False
+
+
+def test_tutor_falls_back_to_verified_model(monkeypatch):
+    from scarline import tutor
+    calls = []
+
+    def fake(api_key, model, *a, **kw):
+        calls.append((model, kw.get("retries")))
+        if model == "model-sibuk":
+            raise tutor.TutorAIError("HTTP 429")
+        return "jawaban cadangan"
+    monkeypatch.setattr(tutor, "ask_gemini", fake)
+    out = tutor.answer("halo", [], "tanya", "", "k", "model-sibuk")
+    assert out == {"reply": "jawaban cadangan", "engine": "ai"}
+    assert calls == [("model-sibuk", 0), (tutor.FALLBACK_MODEL, 0)]  # cadangan pertama berhasil; cadangan kedua tidak dipanggil
+
+
+def test_tutor_no_fallback_on_bad_key(monkeypatch):
+    from scarline import tutor
+    calls = []
+
+    def fake(api_key, model, *a, **kw):
+        calls.append(model)
+        raise tutor.TutorAIError("HTTP 403")
+    monkeypatch.setattr(tutor, "ask_gemini", fake)
+    out = tutor.answer("halo", [], "tanya", "", "k", "model-lain")
+    assert out["engine"] == "basic" and "HTTP 403" in out["error_type"] and calls == ["model-lain"]

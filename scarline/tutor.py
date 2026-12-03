@@ -97,9 +97,15 @@ class TutorAIError(Exception):
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 GEMINI_TIMEOUT = 25.0
 RETRY_STATUS = (429, 500, 502, 503, 504)
+# Model cadangan (terverifikasi lewat ListModels + generateContent) bila model utama sibuk, kuotanya habis, atau tidak ada.
+FALLBACK_MODELS = ("gemini-3.5-flash", "gemini-3.5-flash-lite")
+FALLBACK_MODEL = FALLBACK_MODELS[0]
+QUICK_TIMEOUT = 15.0  # batas waktu percobaan yang masih punya cadangan
+FALLBACK_ON = ("HTTP 404", "HTTP 429", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504")
 
 
-def ask_gemini(api_key: str, model: str, message: str, history: List[dict], mode: str, context: str, phase: str = "") -> str:
+def ask_gemini(api_key: str, model: str, message: str, history: List[dict], mode: str, context: str, phase: str = "", retries: int = 1,
+               timeout: float = GEMINI_TIMEOUT) -> str:
     """Panggil Gemini dari server. Kunci dikirim lewat header (bukan URL) agar tidak tercatat di log."""
     import time
 
@@ -119,18 +125,18 @@ def ask_gemini(api_key: str, model: str, message: str, history: List[dict], mode
         "generationConfig": {"temperature": 0.4, "maxOutputTokens": 2048},
     }
     response = None
-    for attempt in range(2):  # paling banyak satu kali ulang agar tidak melewati batas waktu fungsi server
+    for attempt in range(retries + 1):  # paling banyak satu kali ulang agar tidak melewati batas waktu fungsi server
         try:
             response = requests.post(GEMINI_URL.format(model=model), headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-                                     json=body, timeout=GEMINI_TIMEOUT)
+                                     json=body, timeout=timeout)
         except requests.RequestException as exc:
-            if attempt == 1:
+            if attempt == retries:
                 raise TutorAIError(f"jaringan: {type(exc).__name__}") from exc
             time.sleep(1)
             continue
         if response.ok:
             break
-        if response.status_code not in RETRY_STATUS or attempt == 1:
+        if response.status_code not in RETRY_STATUS or attempt == retries:
             raise TutorAIError(f"HTTP {response.status_code}")
         time.sleep(1)
     try:
@@ -304,9 +310,21 @@ def answer(message: str, history, mode: str, context: str, api_key: Optional[str
     mode = mode if mode in MODES else "tanya"
     phase = phase if phase in PHASES else ""
     if api_key:
-        try:
-            return {"reply": ask_gemini(api_key, model, message, clean_history(history), mode, context, phase), "engine": "ai"}
-        except TutorAIError as exc:  # jaringan, kuota, kunci salah: tetap bantu siswa dengan tutor dasar
+        models = [model or FALLBACK_MODEL] + [m for m in FALLBACK_MODELS if m != (model or FALLBACK_MODEL)]
+        errors = []
+        for i, name in enumerate(models):
+            last = i == len(models) - 1
+            try:
+                # bila masih ada cadangan, model utama tidak diulang agar total waktu tetap singkat
+                reply = ask_gemini(api_key, name, message, clean_history(history), mode, context, phase,
+                                   retries=1 if last else 0, timeout=GEMINI_TIMEOUT if last else QUICK_TIMEOUT)
+                return {"reply": reply, "engine": "ai"}
+            except TutorAIError as exc:
+                errors.append(f"{name}: {exc}")
+                if last or not (str(exc) in FALLBACK_ON or str(exc).startswith("jaringan")):
+                    break
+        if errors:  # jaringan, kuota, kunci salah: tetap bantu siswa dengan tutor dasar
+            exc = "; ".join(errors)
             out = local_reply(message, mode, phase)
             out.update(engine="basic", error_type=str(exc),
                        notice="Layanan AI sedang tidak tersedia, jadi SCAR menjawab dengan mode tutor dasar.")
