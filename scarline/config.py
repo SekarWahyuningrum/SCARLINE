@@ -37,7 +37,7 @@ class Config:
    
     # Gemini AI Tutor
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+    GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash").strip() or "gemini-3.5-flash"
 
     SESSION_COOKIE_NAME = "scarline_session"
     SESSION_COOKIE_HTTPONLY = True
