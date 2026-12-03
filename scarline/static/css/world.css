@@ -786,3 +786,20 @@ table.data.mini th, table.data.mini td { padding: 6px 10px; text-align: center; 
 .reason-fb { margin: 6px 0 0; }
 .tutor-phase { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 0 8px; }
 .tutor-phase .mode-chip { font-size: .78rem; }
+
+/* Pasang aplikasi (PWA) */
+.install-card { display: grid; gap: 10px; justify-items: start; margin: 18px 0; }
+.install-card .install-done { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 700; color: var(--green); }
+.install-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); margin-bottom: 18px; }
+.install-grid .install-steps { padding-left: 1.2em; margin: 0; display: grid; gap: 6px; }
+.install-card [hidden] { display: none !important; }
+.footer .footer-install { display: inline-flex; gap: 6px; align-items: center; font-weight: 700; }
+.is-app .footer-install { display: none !important; }
+
+/* Header publik di ponsel: label tombol tema disembunyikan (tetap terbaca pembaca layar) agar "Buat Akun" tidak terpotong. */
+@media (max-width: 520px) {
+  .pubnav { gap: 6px; }
+  .pubnav .sr-md { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); margin: 0; }
+  .pubnav .icon-link { padding: 0 8px; }
+  .pubnav .btn-sm { padding-left: 12px; padding-right: 12px; }
+}

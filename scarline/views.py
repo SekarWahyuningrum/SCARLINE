@@ -1,6 +1,8 @@
 """Halaman SCARLINE (landing + halaman privat)."""
 from __future__ import annotations
 
+import os
+
 from flask import Blueprint, Response, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
 from .auth import CLASS_RE, NAME_RE
@@ -544,3 +546,52 @@ def search_index():
     resp = jsonify(items)
     resp.headers["Cache-Control"] = "private, max-age=600"
     return resp
+
+
+# ------------------------------------------------------------------ Aplikasi (PWA)
+_PWA_DIR = os.path.join(os.path.dirname(__file__), "pwa")
+
+
+def _pwa_file(name: str) -> str:
+    with open(os.path.join(_PWA_DIR, name), encoding="utf-8") as fh:
+        return fh.read()
+
+
+@bp.get("/manifest.webmanifest")
+def pwa_manifest():
+    resp = Response(_pwa_file("manifest.webmanifest"), mimetype="application/manifest+json")
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
+@bp.get("/sw.js")
+def pwa_service_worker():
+    """Service worker harus disajikan dari akar situs agar cakupannya seluruh SCARLINE."""
+    version = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or os.environ.get("VERCEL_DEPLOYMENT_ID") or "dev")[:12]
+    resp = Response(_pwa_file("sw.js").replace("__VERSION__", version), mimetype="text/javascript")
+    resp.headers["Cache-Control"] = "no-cache"  # browser selalu memeriksa versi terbaru
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
+@bp.get("/offline")
+def pwa_offline():
+    resp = Response(render_template("pages/offline.html"))
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
+@bp.get("/install")
+def pwa_install():
+    ctx = {}
+    auth = current_auth()
+    if auth:
+        from .security import _load_identity
+        from .supabase_client import SupabaseError
+
+        _load_identity(auth)
+        try:
+            ctx = _base(_svc())
+        except SupabaseError:
+            ctx = {}
+    return render_template("pages/install.html", **ctx)

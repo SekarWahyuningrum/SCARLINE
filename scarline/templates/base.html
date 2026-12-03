@@ -9,6 +9,14 @@
   <meta name="theme-color" content="#25334A">
   <title>{% block title %}SCARLINE{% endblock %} · SCARLINE</title>
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="icon" href="{{ url_for('static', filename='img/app/favicon-32.png') }}" type="image/png" sizes="32x32">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/app/apple-touch-icon.png') }}">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SCARLINE">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="application-name" content="SCARLINE">
   <script>
   /* Terapkan tema & pengaturan animasi sebelum halaman digambar (mencegah kedipan). */
   (function (d) {
@@ -101,6 +109,7 @@
             <a href="{{ url_for('pages.history') }}">{{ icon('history', 18) }}<span>Riwayat Belajar</span></a>
             <a href="{{ url_for('pages.certificate') }}">{{ icon('certificate', 18) }}<span>Sertifikat</span></a>
             <a href="{{ url_for('pages.settings') }}">{{ icon('settings', 18) }}<span>Pengaturan</span></a>
+            <a href="{{ url_for('pages.pwa_install') }}" class="footer-install">{{ icon('download', 18) }}<span>Pasang Aplikasi</span></a>
             <hr>
             <form method="post" action="{{ url_for('auth.logout') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -143,6 +152,7 @@
       <span class="brand-word small">SCAR<span>LINE</span></span>
       <span>A Mathematics Learning Experience</span>
       <span class="muted">Persamaan Garis Lurus · SMP Kelas VIII</span>
+      <a class="footer-install" href="{{ url_for('pages.pwa_install') }}">{{ icon('download', 16) }} Pasang aplikasi</a>
     </div>
   </footer>
   {% endblock %}
@@ -170,6 +180,7 @@
   {% if header %}{% for ic in ['flag', 'target', 'mountain', 'pen', 'flask', 'parallel', 'gamepad', 'spark', 'compass', 'calc', 'ruler', 'search', 'flame', 'growth', 'trophy', 'crown'] %}<template id="badge-icon-{{ ic }}">{{ icon(ic, 44) }}</template>{% endfor %}{% endif %}
   <script src="{{ url_for('static', filename='js/core.js') }}"></script>
   <script src="{{ url_for('static', filename='js/fx.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/pwa.js') }}" defer></script>
   {% if header %}<script src="{{ url_for('static', filename='js/tutor.js') }}" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </body>

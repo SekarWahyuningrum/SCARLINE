@@ -9,7 +9,7 @@ import esprima
 
 ROOT = Path(__file__).resolve().parents[1]
 failed = 0
-files = sorted((ROOT / "scarline" / "static" / "js").rglob("*.js"))
+files = sorted((ROOT / "scarline" / "static" / "js").rglob("*.js")) + sorted((ROOT / "scarline" / "pwa").glob("*.js"))
 for path in files:
     try:
         esprima.parseScript(path.read_text(encoding="utf-8"))

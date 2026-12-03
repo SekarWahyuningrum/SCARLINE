@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "SCARLINE — Persamaan Garis Lurus",
+  "short_name": "SCARLINE",
+  "description": "Petualangan belajar Persamaan Garis Lurus untuk SMP kelas VIII bersama SCAR.",
+  "lang": "id",
+  "dir": "ltr",
+  "start_url": "/dashboard?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#F4EBDD",
+  "theme_color": "#25334A",
+  "categories": ["education"],
+  "icons": [
+    { "src": "/static/img/app/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/img/app/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/img/app/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/static/img/app/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Peta Petualangan", "short_name": "Peta", "url": "/map?source=app", "icons": [{ "src": "/static/img/app/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Tanya SCAR", "short_name": "Tutor", "url": "/tutor?source=app", "icons": [{ "src": "/static/img/app/icon-192.png", "sizes": "192x192" }] },
+    { "name": "SCAR's Playground", "short_name": "Game", "url": "/playground?source=app", "icons": [{ "src": "/static/img/app/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

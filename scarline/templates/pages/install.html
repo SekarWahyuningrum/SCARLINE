@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Pasang Aplikasi{% endblock %}
+{% block content %}
+<span class="eyebrow">Web &amp; aplikasi</span>
+<h1>Pasang SCARLINE sebagai aplikasi</h1>
+<p class="lead">SCARLINE bisa dibuka lewat browser atau dipasang seperti aplikasi: ikon sendiri di layar utama, layar penuh tanpa bilah alamat, dan akun serta kemajuan belajarmu tetap sama.</p>
+
+<section class="sheet install-card">
+  <p class="install-done" data-installed-note hidden>{{ icon('check', 18) }} Kamu sedang membuka SCARLINE sebagai aplikasi.</p>
+  <button type="button" class="btn btn-primary" data-install-app hidden>{{ icon('download', 18) }} Pasang aplikasi sekarang</button>
+  <p class="small muted" data-install-unavailable>Jika tombol pasang tidak muncul, ikuti langkah untuk perangkatmu di bawah ini.</p>
+  <div class="notice" data-install-ios hidden>Di iPhone/iPad, buka halaman ini dengan <b>Safari</b>, lalu ikuti langkah iPhone di bawah.</div>
+</section>
+
+<div class="install-grid">
+  <section class="sheet">
+    <h3>Android (Chrome)</h3>
+    <ol class="install-steps">
+      <li>Buka <b>scarline.vercel.app</b> di Chrome.</li>
+      <li>Ketuk tombol <b>Pasang aplikasi</b> di atas, atau menu <b>⋮</b> → <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.</li>
+      <li>Ketuk <b>Instal</b>. Ikon SCARLINE muncul di layar utama.</li>
+    </ol>
+  </section>
+  <section class="sheet">
+    <h3>iPhone / iPad (Safari)</h3>
+    <ol class="install-steps">
+      <li>Buka <b>scarline.vercel.app</b> di <b>Safari</b>.</li>
+      <li>Ketuk tombol <b>Bagikan</b> (kotak dengan panah ke atas).</li>
+      <li>Pilih <b>Tambah ke Layar Utama</b>, lalu <b>Tambah</b>.</li>
+      <li>Buka SCARLINE dari ikonnya dan masuk sekali lagi dengan akunmu.</li>
+    </ol>
+  </section>
+  <section class="sheet">
+    <h3>Laptop / PC (Chrome atau Edge)</h3>
+    <ol class="install-steps">
+      <li>Buka <b>scarline.vercel.app</b>.</li>
+      <li>Klik ikon <b>Instal</b> di ujung kanan bilah alamat, atau tombol <b>Pasang aplikasi</b> di atas.</li>
+      <li>SCARLINE terbuka di jendela sendiri dan bisa disematkan ke taskbar.</li>
+    </ol>
+  </section>
+</div>
+
+<section class="sheet">
+  <h3>Perlu diketahui</h3>
+  <ul class="small">
+    <li>Aplikasi selalu memakai versi terbaru SCARLINE — tidak perlu memperbarui secara manual.</li>
+    <li>Butuh koneksi internet agar jawaban dan kemajuan belajar tersimpan di akunmu.</li>
+    <li>Ukurannya sangat kecil karena tidak perlu mengunduh dari Play Store atau App Store.</li>
+  </ul>
+</section>
+{% endblock %}
