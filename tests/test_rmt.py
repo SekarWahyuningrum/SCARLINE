@@ -337,3 +337,13 @@ def test_tutor_phase_passed_to_gemini(monkeypatch):
     assert out["engine"] == "ai" and seen["phase"] == "elaborasi"
     tutor.answer("halo", [], "tanya", "", "k", "m", "bukan-fase")
     assert seen["phase"] == ""
+
+
+def test_health_reports_flags_without_secrets(app, client):
+    app.config.update(GEMINI_API_KEY="AIza-rahasia-uji", ADMIN_EMAILS="guru@sekolah.id")
+    r = client.get("/api/health")
+    body = r.get_data(as_text=True)
+    assert r.status_code == 200 and r.get_json()["tutor_ai_configured"] is True and r.get_json()["admin_emails_configured"] is True
+    assert "rahasia" not in body and "guru@" not in body and r.headers["Cache-Control"] == "no-store"
+    app.config.update(GEMINI_API_KEY="")
+    assert client.get("/api/health").get_json()["tutor_ai_configured"] is False

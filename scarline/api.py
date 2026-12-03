@@ -38,6 +38,23 @@ from .supabase_client import SupabaseError
 bp = Blueprint("api", __name__, url_prefix="/api")
 
 
+@bp.get("/health")
+def health():
+    """Status konfigurasi server untuk pemeriksaan deployment. Hanya ya/tidak — tidak pernah menampilkan nilai rahasia."""
+    cfg = current_app.config
+    out = {
+        "ok": True,
+        "supabase_configured": bool(cfg.get("SUPABASE_URL") and cfg.get("SUPABASE_ANON_KEY") and cfg.get("SUPABASE_SERVICE_ROLE_KEY")),
+        "tutor_ai_configured": bool(cfg.get("GEMINI_API_KEY")),
+        "gemini_model": cfg.get("GEMINI_MODEL"),
+        "admin_emails_configured": bool(cfg.get("ADMIN_EMAILS")),
+        "secret_key_configured": not cfg.get("SECRET_KEY_IS_RANDOM"),
+    }
+    resp = jsonify(out)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 def _svc() -> LearningService:
     return LearningService(get_db(), g.user_id, g.token)
 
