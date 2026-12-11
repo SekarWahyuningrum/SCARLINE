@@ -40,3 +40,25 @@ def test_health_deep_reports_reachability(app, client, db):
 def test_keepalive_endpoint_runs_deep_check(client):
     r = client.get("/api/keepalive")
     assert r.status_code == 200 and r.get_json()["supabase_reachable"] is True and r.headers["Cache-Control"] == "no-store"
+
+
+def test_config_check_never_reveals_values():
+    import base64, json
+    from scarline.supabase_client import describe_config
+
+    payload = base64.urlsafe_b64encode(json.dumps({"ref": "abcdefghijklmnopqrst", "role": "anon"}).encode()).decode().rstrip("=")
+    anon = f"eyJhbGciOiJIUzI1NiJ9.{payload}.tandatangan-rahasia"
+    good = describe_config("https://abcdefghijklmnopqrst.supabase.co", anon, "sb_secret_rahasiaku")
+    assert good["url_host_is_supabase_co"] and good["project_ref_length"] == 20 and good["anon_key_matches_url"] is True
+    assert good["service_key_format"] == "sb_key"
+    other = describe_config("https://zzzzzzzzzzzzzzzzzzzz.supabase.co", anon, "")
+    assert other["anon_key_matches_url"] is False and other["service_key_format"] == "kosong"
+    bad = describe_config(" https://supabase.com/dashboard/project/x ", "", "")
+    assert bad["url_is_dashboard_link"] and bad["url_has_spaces_or_quotes"] and bad["url_extra_path"]
+    text = json.dumps([good, other, bad])
+    assert "rahasia" not in text and "abcdefghijklmnopqrst" not in text and "tandatangan" not in text
+
+
+def test_health_deep_includes_config_check(client):
+    r = client.get("/api/health?deep=1").get_json()
+    assert "url_fingerprint" in r["supabase_config_check"]

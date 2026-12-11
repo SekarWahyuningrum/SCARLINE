@@ -66,6 +66,9 @@ def _health(deep: bool):
         if res["reason"]:
             out["supabase_problem"] = res["reason"]
         out["ok"] = out["supabase_reachable"]
+        from .supabase_client import describe_config
+
+        out["supabase_config_check"] = describe_config(cfg.get("SUPABASE_URL"), cfg.get("SUPABASE_ANON_KEY"), cfg.get("SUPABASE_SERVICE_ROLE_KEY"))
     resp = jsonify(out)
     resp.headers["Cache-Control"] = "no-store"
     return resp

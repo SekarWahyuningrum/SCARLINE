@@ -277,3 +277,44 @@ def probe(url: str, anon_key: str, timeout: float = 6.0) -> dict:
         text = str(exc).lower()
         out["reason"] = "alamat server tidak ditemukan (proyek kemungkinan dijeda)" if any(h in text for h in DNS_HINTS) else type(exc).__name__
     return out
+
+
+def _jwt_ref(key: str) -> str:
+    """Ambil 'ref' proyek dari JWT kunci Supabase (bagian payload tidak rahasia). Kosong jika bukan JWT."""
+    import base64
+
+    parts = (key or "").split(".")
+    if len(parts) != 3:
+        return ""
+    try:
+        pad = parts[1] + "=" * (-len(parts[1]) % 4)
+        return str(json.loads(base64.urlsafe_b64decode(pad)).get("ref") or "")
+    except (ValueError, TypeError):
+        return ""
+
+
+def describe_config(raw_url: str, anon_key: str, service_key: str) -> dict:
+    """Diagnosis format konfigurasi Supabase TANPA menampilkan nilainya: hanya ya/tidak dan sidik jari pendek."""
+    import hashlib
+    from urllib.parse import urlparse
+
+    raw = raw_url or ""
+    url = SupabaseClient.normalize_url(raw)
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    ref = host[: -len(".supabase.co")] if host.endswith(".supabase.co") else ""
+    out = {
+        "url_https": parsed.scheme == "https",
+        "url_host_is_supabase_co": host.endswith(".supabase.co"),
+        "url_is_dashboard_link": "supabase.com" in host,
+        "url_has_spaces_or_quotes": any(ch in raw for ch in (" ", "\t", "\n", '"', "'")),
+        "url_extra_path": parsed.path not in ("", "/"),
+        "project_ref_length": len(ref),
+        "url_fingerprint": hashlib.sha256(host.encode()).hexdigest()[:8] if host else "",
+    }
+    for name, key in (("anon_key", anon_key), ("service_key", service_key)):
+        kref = _jwt_ref(key)
+        out[f"{name}_format"] = "jwt" if kref else ("sb_key" if (key or "").startswith("sb_") else ("kosong" if not key else "tidak dikenal"))
+        if kref:
+            out[f"{name}_matches_url"] = bool(ref) and kref == ref
+    return out
