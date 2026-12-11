@@ -29,6 +29,13 @@ _clock = itertools.count()
 
 
 class FakeSupabase:
+    reachable = True
+
+    def probe(self):
+        if self.reachable:
+            return {"auth": True, "database": True, "reason": ""}
+        return {"auth": False, "database": False, "reason": "alamat server tidak ditemukan (proyek kemungkinan dijeda)"}
+
     def __init__(self, configured=True, can_write=True):
         self.configured = configured
         self.can_write = can_write

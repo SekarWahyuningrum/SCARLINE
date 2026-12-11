@@ -8,11 +8,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, Dict, Iterable, List, Optional, Union
 
 import requests
 
 FilterValue = Union[str, int, float, bool, None, tuple]
+log = logging.getLogger("scarline.supabase")
+DNS_HINTS = ("nameresolution", "name or service not known", "getaddrinfo", "nodename nor servname", "no address associated")
 
 ERROR_TRANSLATIONS = {
     "invalid login credentials": "Email atau password salah. Coba periksa lagi, ya!",
@@ -46,7 +49,11 @@ class SupabaseError(Exception):
             if key in text:
                 return msg
         if self.status == 0:
-            return "Tidak dapat terhubung ke server Supabase. Periksa koneksi internet dan konfigurasi SUPABASE_URL."
+            if any(h in text for h in DNS_HINTS):
+                # alamat server database tidak ditemukan: biasanya proyek Supabase sedang dijeda (paused)
+                return ("Server database SCARLINE sedang tidak aktif, jadi kamu belum bisa masuk atau mendaftar. "
+                        "Coba lagi beberapa menit lagi; jika masih gagal, beri tahu guru/admin SCARLINE.")
+            return "Tidak dapat terhubung ke server database SCARLINE. Periksa koneksi internetmu, lalu coba lagi."
         if self.status >= 500:
             return "Server sedang bermasalah. Coba lagi sebentar lagi."
         return "Terjadi kesalahan. Coba lagi, ya."
@@ -73,6 +80,9 @@ class SupabaseClient:
     @property
     def configured(self) -> bool:
         return bool(self.url and self.anon_key)
+
+    def probe(self) -> dict:
+        return probe(self.url, self.anon_key)
 
     @property
     def can_write(self) -> bool:
@@ -103,6 +113,8 @@ class SupabaseClient:
                 timeout=self.timeout,
             )
         except requests.RequestException as exc:  # jaringan putus, DNS, dll.
+            # catat penyebab teknis untuk admin (tanpa kunci/token); siswa melihat pesan ramah
+            log.warning("Supabase tidak terjangkau (%s %s): %s", method, path.split("?")[0], type(exc).__name__)
             raise SupabaseError(f"Network error: {exc}", 0) from exc
         if resp.status_code >= 400:
             try:
@@ -247,3 +259,21 @@ class SupabaseClient:
             headers=self._headers(service=True, extra={"Prefer": "return=representation"}),
             params=self._filters(filters),
         ) or []
+
+
+def probe(url: str, anon_key: str, timeout: float = 6.0) -> dict:
+    """Cek ringan apakah Supabase bisa dihubungi (Auth + database). Tidak membaca data siswa:
+    kueri memakai anon key sehingga RLS hanya mengembalikan daftar kosong."""
+    base = SupabaseClient.normalize_url(url)
+    out = {"auth": False, "database": False, "reason": ""}
+    if not (base and anon_key):
+        out["reason"] = "belum dikonfigurasi"
+        return out
+    headers = {"apikey": anon_key, "Authorization": f"Bearer {anon_key}"}
+    try:
+        out["auth"] = requests.get(f"{base}/auth/v1/health", headers=headers, timeout=timeout).ok
+        out["database"] = requests.get(f"{base}/rest/v1/profiles", headers=headers, params={"select": "id", "limit": 1}, timeout=timeout).ok
+    except requests.RequestException as exc:
+        text = str(exc).lower()
+        out["reason"] = "alamat server tidak ditemukan (proyek kemungkinan dijeda)" if any(h in text for h in DNS_HINTS) else type(exc).__name__
+    return out

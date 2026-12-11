@@ -38,9 +38,19 @@ from .supabase_client import SupabaseError
 bp = Blueprint("api", __name__, url_prefix="/api")
 
 
+@bp.get("/keepalive")
+def keepalive():
+    """Dipanggil Vercel Cron sekali sehari agar proyek Supabase gratis tidak dijeda karena tidak aktif."""
+    return _health(deep=True)
+
+
 @bp.get("/health")
 def health():
     """Status konfigurasi server untuk pemeriksaan deployment. Hanya ya/tidak — tidak pernah menampilkan nilai rahasia."""
+    return _health(deep=request.args.get("deep") == "1")
+
+
+def _health(deep: bool):
     cfg = current_app.config
     out = {
         "ok": True,
@@ -50,6 +60,12 @@ def health():
         "admin_emails_configured": bool(cfg.get("ADMIN_EMAILS")),
         "secret_key_configured": not cfg.get("SECRET_KEY_IS_RANDOM"),
     }
+    if deep:  # cek koneksi nyata ke Supabase (dipakai juga oleh ping harian)
+        res = get_db().probe()
+        out["supabase_reachable"] = bool(res["auth"] and res["database"])
+        if res["reason"]:
+            out["supabase_problem"] = res["reason"]
+        out["ok"] = out["supabase_reachable"]
     resp = jsonify(out)
     resp.headers["Cache-Control"] = "no-store"
     return resp
